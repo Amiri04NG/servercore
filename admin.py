@@ -1,0 +1,623 @@
+#!/usr/bin/env python3
+"""Privileged ServerCore access and TLS manager.
+
+This process is invoked through a root-owned systemd socket. Only the
+unprivileged ServerCore service account can connect to that socket.
+"""
+
+import os
+import sys
+import json
+import re
+import time
+import socket
+import ssl
+import subprocess
+import fcntl
+import fnmatch
+import ipaddress
+import hashlib
+import shutil
+import urllib.request
+import getpass
+import pwd
+import tempfile
+from pathlib import Path
+
+STATE = Path(os.environ.get("SERVERCORE_STATE_DIR", "/var/lib/servercore"))
+STORE = STATE / "admin-state.json"
+ACCESS_FILE = STATE / "access.env"
+PASSWORD_FILE = STATE / "password-v2.json"
+LOGIN_INFO_FILE = STATE / "login-info.json"
+PASSWORD_ITERATIONS = 600000
+CONF = Path(os.environ.get(
+    "SERVERCORE_APACHE_PANEL_CONF",
+    "/etc/apache2/sites-available/servercore-panel.conf",
+))
+ACME = Path(os.environ.get(
+    "SERVERCORE_APACHE_ACME_CONF",
+    "/etc/apache2/sites-available/servercore-acme.conf",
+))
+WEB = Path(os.environ.get("SERVERCORE_ACME_WEBROOT", "/var/www/servercore-acme"))
+LE_LIVE = Path(os.environ.get("SERVERCORE_LE_LIVE", "/etc/letsencrypt/live"))
+LOCK_FILE = Path("/run/lock/servercore-admin.lock")
+APACHECTL = shutil.which("apache2ctl") or "/usr/sbin/apache2ctl"
+A2ENSITE = shutil.which("a2ensite") or "/usr/sbin/a2ensite"
+A2DISSITE = shutil.which("a2dissite") or "/usr/sbin/a2dissite"
+SYSTEMCTL = shutil.which("systemctl") or "/usr/bin/systemctl"
+OPENSSL = shutil.which("openssl") or "/usr/bin/openssl"
+CERTBOT = shutil.which("certbot") or "/snap/bin/certbot"
+PUBLIC_IP_URL = os.environ.get("SERVERCORE_PUBLIC_IP_URL", "https://api.ipify.org")
+DOMAIN_RE = re.compile(
+    r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+)
+
+
+def run(*args, timeout=30):
+    p = subprocess.run(
+        args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, timeout=timeout,
+    )
+    if p.returncode:
+        raise RuntimeError(args[0].split("/")[-1] + " failed; check the ServerCore administrator journal")
+    return p.stdout
+
+
+def atomic(path, content):
+    path.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp-" + str(os.getpid()))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def save(data):
+    atomic(STORE, json.dumps(data))
+
+
+def state():
+    data = json.loads(STORE.read_text())
+    if not isinstance(data, dict) or not isinstance(data.get("current"), dict):
+        raise ValueError("ServerCore access state is invalid")
+    return data
+
+
+def write_access_file(c):
+    atomic(ACCESS_FILE, f"PANEL_PORT={c['port']}\nPANEL_PATH={c['path']}\n")
+
+
+def valid_password(password):
+    return (
+        isinstance(password, str)
+        and re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{15}", password) is not None
+        and re.search(r"[A-Z]", password)
+        and re.search(r"[a-z]", password)
+        and re.search(r"[0-9]", password)
+        and re.search(r"[@#%_(&)!$]", password)
+    )
+
+
+def atomic_bytes(path, payload, mode=0o600, owner=None):
+    path.parent.mkdir(mode=0o750, parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".servercore-", dir=str(path.parent))
+    try:
+        os.fchmod(fd, mode)
+        if owner is not None:
+            os.fchown(fd, owner[0], owner[1])
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def set_password(password, expected_salt=None, expected_hash=None):
+    if not valid_password(password):
+        raise ValueError("Use exactly 15 characters including uppercase, lowercase, a number and a symbol.")
+    try:
+        old = json.loads(PASSWORD_FILE.read_text())
+    except Exception:
+        raise RuntimeError("The current password file is missing or invalid") from None
+    if expected_salt is not None and (old.get("salt") != expected_salt or old.get("hash") != expected_hash):
+        raise ValueError("Credentials changed. Please sign in again and retry.")
+
+    account = pwd.getpwnam("servercore")
+    salt = os.urandom(16)
+    digest = __import__("hashlib").pbkdf2_hmac("sha256", password.encode(), salt, PASSWORD_ITERATIONS)
+    password_data = {"salt": salt.hex(), "hash": digest.hex(), "iterations": PASSWORD_ITERATIONS}
+    login_data = {"password": password}
+    old_password_bytes = PASSWORD_FILE.read_bytes()
+    old_login_bytes = LOGIN_INFO_FILE.read_bytes() if LOGIN_INFO_FILE.exists() else None
+    try:
+        atomic_bytes(PASSWORD_FILE, json.dumps(password_data).encode(), 0o600, (account.pw_uid, account.pw_gid))
+        atomic_bytes(LOGIN_INFO_FILE, json.dumps(login_data).encode(), 0o600, (0, 0))
+    except Exception:
+        atomic_bytes(PASSWORD_FILE, old_password_bytes, 0o600, (account.pw_uid, account.pw_gid))
+        if old_login_bytes is None:
+            LOGIN_INFO_FILE.unlink(missing_ok=True)
+        else:
+            atomic_bytes(LOGIN_INFO_FILE, old_login_bytes, 0o600, (0, 0))
+        raise
+    return password_data
+
+
+def set_password_cli():
+    password = getpass.getpass("New password (exactly 15 characters): ")
+    confirm = getpass.getpass("Repeat new password: ")
+    if password != confirm:
+        raise ValueError("Passwords do not match")
+    set_password(password)
+    print("Password updated. Login information file is root-only (0600).")
+
+
+def is_public_ipv4(value):
+    try:
+        address = ipaddress.ip_address(value)
+        return isinstance(address, ipaddress.IPv4Address) and address.is_global
+    except ValueError:
+        return False
+
+
+def is_domain(value):
+    return isinstance(value, str) and bool(DOMAIN_RE.fullmatch(value.lower()))
+
+
+def valid(config):
+    domain = config.get("domain")
+    port = config.get("port")
+    path = config.get("path")
+    if not isinstance(domain, str):
+        raise ValueError("Enter a domain name or public IPv4 address")
+    domain = domain.strip().lower()
+    if not (is_domain(domain) or is_public_ipv4(domain)):
+        raise ValueError("Domain must be a valid hostname or a public IPv4 address")
+    if type(port) is not int or not 20000 <= port <= 59999:
+        raise ValueError("Port must be 20000–59999")
+    if not isinstance(path, str) or not re.fullmatch(r"[A-Za-z0-9]{32}", path):
+        raise ValueError("Security path must contain exactly 32 letters and numbers")
+    return {"domain": domain, "port": port, "path": path}
+
+
+def certificate_name(identifier):
+    # Stable, generic lineage names; no production domain or address is baked in.
+    digest = hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:20]
+    return "servercore-" + digest
+
+
+def cert(config):
+    return str(LE_LIVE / certificate_name(config["domain"]))
+
+
+def certificate_info(domain):
+    # Certificate inspection only requires a valid hostname or public IPv4.
+    if not (is_domain(domain) or is_public_ipv4(domain)):
+        return None
+    base = Path(cert({"domain": domain}))
+    crt = base / "fullchain.pem"
+    key = base / "privkey.pem"
+    if not crt.is_file() or not key.is_file():
+        return None
+    try:
+        run(OPENSSL, "x509", "-in", str(crt), "-noout", "-checkend", "0")
+        check_flag = "-checkip" if is_public_ipv4(domain) else "-checkhost"
+        run(OPENSSL, "x509", "-in", str(crt), "-noout", check_flag, domain)
+        cert_pub = run(OPENSSL, "x509", "-in", str(crt), "-pubkey", "-noout").strip()
+        key_pub = run(OPENSSL, "pkey", "-in", str(key), "-pubout").strip()
+        if not cert_pub or cert_pub != key_pub:
+            return None
+        return run(OPENSSL, "x509", "-in", str(crt), "-noout", "-enddate").strip().split("=", 1)[1]
+    except Exception:
+        return None
+
+
+def public_ipv4():
+    try:
+        with urllib.request.urlopen(PUBLIC_IP_URL, timeout=8) as response:
+            value = response.read(64).decode("ascii").strip()
+        if not is_public_ipv4(value):
+            raise ValueError()
+        return value
+    except Exception:
+        raise ValueError("Could not determine this server's public IPv4 address; check outbound internet access.") from None
+
+
+def require_dns(domain):
+    addresses = set()
+    try:
+        for item in socket.getaddrinfo(domain, 80, type=socket.SOCK_STREAM):
+            raw = item[4][0].split("%", 1)[0]
+            address = ipaddress.ip_address(raw)
+            if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+                address = address.ipv4_mapped
+            addresses.add(str(address))
+    except OSError:
+        raise ValueError("DNS lookup failed for " + domain) from None
+    expected = public_ipv4()
+    if addresses != {expected}:
+        raise ValueError(
+            "DNS for " + domain + " must resolve only to this server's public IPv4 address. "
+            "Correct the A record and remove any conflicting AAAA record or proxy."
+        )
+
+
+def url(config):
+    return f"https://{config['domain']}:{config['port']}/{config['path']}/"
+
+
+def render(config):
+    domain, port, path = config["domain"], config["port"], config["path"]
+    certificate = cert(config)
+    return f'''Listen {port} https
+<VirtualHost *:{port}>
+ ServerName {domain}
+ SSLEngine on
+ SSLCertificateFile {certificate}/fullchain.pem
+ SSLCertificateKeyFile {certificate}/privkey.pem
+ SSLProtocol -all +TLSv1.2 +TLSv1.3
+ ProxyRequests Off
+ ProxyPreserveHost Off
+ ProxyTimeout 20
+ LimitRequestBody 4096
+ <Location "/">
+  Require all denied
+ </Location>
+ <Location "/{path}/">
+  Require all granted
+  RequestHeader set X-ServerCore-Access "{url(config)}"
+ </Location>
+ ProxyPass "/{path}/" "http://127.0.0.1:8765/"
+ ProxyPassReverse "/{path}/" "http://127.0.0.1:8765/"
+ ProxyPassReverseCookiePath "/" "/{path}/"
+ ErrorLog /var/log/apache2/servercore-error.log
+ CustomLog /var/log/apache2/servercore-access.log "%a %t %>s %b"
+</VirtualHost>
+'''
+
+
+def reload_apache():
+    run(APACHECTL, "configtest")
+    run(SYSTEMCTL, "reload", "apache2")
+
+
+def check(config):
+    import http.client
+
+    class Local(http.client.HTTPSConnection):
+        def connect(self):
+            sock = socket.create_connection(("127.0.0.1", self.port), timeout=4)
+            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+
+    for _ in range(5):
+        try:
+            for path, expected in [
+                ("/", 403),
+                ("/" + config["path"] + "/", 200),
+                ("/" + config["path"] + "/api/status", 401),
+            ]:
+                conn = Local(
+                    config["domain"], config["port"], timeout=5,
+                    context=ssl.create_default_context(),
+                )
+                conn.request("GET", path)
+                response = conn.getresponse()
+                response.read()
+                conn.close()
+                if response.status != expected:
+                    raise ValueError("HTTPS test failed")
+            return
+        except (OSError, ValueError):
+            time.sleep(2)
+    raise ValueError("Local HTTPS verification failed")
+
+
+def acme(data, domain):
+    names = data.get("acme", [])
+    if domain in names:
+        return
+    vhosts = run(APACHECTL, "-S").lower()
+    if domain in vhosts:
+        raise ValueError("This host already appears in another Apache virtual host")
+    aliases = re.findall(r"alias\s+(\S+)", vhosts)
+    if any(fnmatch.fnmatchcase(domain, alias) for alias in aliases if "*" in alias or "?" in alias):
+        raise ValueError("This host matches an existing Apache ServerAlias")
+    names = names + [domain]
+    for name in names:
+        if not (is_domain(name) or is_public_ipv4(name)):
+            raise ValueError("Invalid ACME hostname in saved state")
+    text = f'''<VirtualHost *:80>
+ ServerName {names[0]}
+'''
+    if len(names) > 1:
+        text += " ServerAlias " + " ".join(names[1:]) + "\n"
+    text += f''' DocumentRoot {WEB}
+ <Directory {WEB}>
+  Options None
+  AllowOverride None
+  Require all denied
+ </Directory>
+ <Directory {WEB}/.well-known/acme-challenge>
+  Options None
+  AllowOverride None
+  Require all granted
+ </Directory>
+</VirtualHost>
+'''
+    previous = ACME.read_text() if ACME.exists() else None
+    try:
+        atomic(ACME, text)
+        run(A2ENSITE, ACME.name)
+        reload_apache()
+    except Exception:
+        if previous is None:
+            run(A2DISSITE, ACME.name)
+            ACME.unlink(missing_ok=True)
+        else:
+            atomic(ACME, previous)
+        reload_apache()
+        raise
+    data["acme"] = names
+    save(data)
+
+
+def certbot_version():
+    output = run(CERTBOT, "--version")
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", output)
+    return tuple(map(int, match.groups())) if match else (0, 0, 0)
+
+
+def issue(data, config):
+    domain = config["domain"]
+    ip_mode = is_public_ipv4(domain)
+    if ip_mode:
+        if domain != public_ipv4():
+            raise ValueError("The IP-address certificate must be issued for this server's public IPv4 address.")
+        if certbot_version() < (5, 4, 0):
+            raise ValueError("IP-address SSL requires Certbot 5.4.0 or newer; update Certbot and retry.")
+    else:
+        require_dns(domain)
+    acme(data, domain)
+    args = [
+        CERTBOT, "certonly", "--webroot", "--webroot-path", str(WEB),
+        "--cert-name", certificate_name(domain),
+        "--non-interactive", "--agree-tos", "--keep-until-expiring",
+    ]
+    email = os.environ.get("SERVERCORE_LE_EMAIL", "").strip()
+    if email:
+        args += ["--email", email]
+    else:
+        args += ["--register-unsafely-without-email"]
+    if ip_mode:
+        # Let's Encrypt IP certificates use the short-lived profile (160 hours).
+        args += ["--ip-address", domain, "--preferred-profile", "shortlived"]
+    else:
+        args += ["-d", domain]
+    try:
+        proc = subprocess.run(
+            args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        raise ValueError("Let's Encrypt timed out. Check DNS, port 80 reachability and the administrator journal.") from None
+    if proc.returncode:
+        detail = (proc.stdout or "").strip()
+        if len(detail) > 1400:
+            detail = detail[-1400:]
+        raise ValueError("Let's Encrypt could not issue or renew SSL. " + (detail or "Certbot returned an error."))
+    expiry = certificate_info(domain)
+    if not expiry:
+        raise ValueError("Certbot finished, but the certificate is missing, expired or does not match the requested host.")
+    remember_issued(data, domain)
+    return expiry
+
+
+def remember_issued(data, domain):
+    issued = data.get("issued", [])
+    if not isinstance(issued, list):
+        issued = []
+    if domain not in issued:
+        issued.append(domain)
+    data["issued"] = sorted(set(x for x in issued if isinstance(x, str)))
+    save(data)
+
+
+def known_cert_domains(data, current_domain):
+    values = {current_domain}
+    for key in ("acme", "issued"):
+        items = data.get(key, [])
+        if isinstance(items, list):
+            values.update(x for x in items if isinstance(x, str))
+    result = []
+    for domain in values:
+        try:
+            valid({"domain": domain, "port": 20000, "path": "aB12cd"})
+        except ValueError:
+            continue
+        result.append(domain)
+    return sorted(result)
+
+
+def apply_config(config):
+    atomic(CONF, render(config))
+    reload_apache()
+    check(config)
+
+
+def expire(data):
+    pending = data.get("pending")
+    if pending and time.time() >= pending.get("until", 0):
+        old = valid(pending["old"])
+        apply_config(old)
+        data["current"] = old
+        write_access_file(old)
+        data.pop("pending", None)
+        save(data)
+    return data
+
+
+def handle(request):
+    op = request.get("op")
+    if op == "set-password":
+        password = request.get("password")
+        expected_salt = request.get("expected_salt")
+        expected_hash = request.get("expected_hash")
+        if not isinstance(expected_salt, str) or not isinstance(expected_hash, str):
+            raise ValueError("Invalid password update request")
+        updated = set_password(password, expected_salt, expected_hash)
+        return {"ok": True, **updated}
+    data = expire(state())
+    config = valid(data["current"])
+    if op == "status":
+        result = dict(config)
+        result["url"] = url(config)
+        result["pending"] = data.get("pending", {}).get("until")
+        result["ssl"] = "Missing or invalid"
+        result["expiry"] = "Unknown"
+        current_expiry = certificate_info(config["domain"])
+        if current_expiry:
+            result["ssl"] = "Valid (certificate date)"
+            result["expiry"] = current_expiry
+        issued = []
+        for domain in known_cert_domains(data, config["domain"]):
+            if certificate_info(domain):
+                issued.append(domain)
+        result["issued"] = issued
+        return result
+
+    if op == "confirm":
+        if not data.get("pending") or request.get("via") != url(config):
+            raise ValueError("Open the new address and sign in before confirming")
+        write_access_file(config)
+        data.pop("pending", None)
+        save(data)
+        return {"ok": True}
+
+    if op == "rollback":
+        if data.get("pending"):
+            old = valid(data["pending"]["old"])
+            apply_config(old)
+            data["current"] = old
+            write_access_file(old)
+            data.pop("pending", None)
+            save(data)
+        return {"ok": True, "url": url(data["current"])}
+
+    if data.get("pending"):
+        raise ValueError("Confirm or roll back the previous change first")
+
+    if op == "issue":
+        supplied = request.get("config", {})
+        if not isinstance(supplied, dict):
+            raise ValueError("Invalid access settings")
+        domain = supplied.get("domain", config["domain"])
+        target = valid({**config, "domain": domain})
+        expiry = issue(data, target)
+        return {"ok": True, "domain": target["domain"], "ssl_ready": True, "expiry": expiry}
+
+    if op == "renew":
+        expiry = issue(data, config)
+        reload_apache()
+        check(config)
+        return {"ok": True, "url": url(config), "expiry": expiry}
+
+    if op != "apply":
+        raise ValueError("Unknown operation")
+
+    new = valid(request.get("config", {}))
+    if new == config:
+        return {"ok": True, "url": url(config)}
+    if new["port"] != config["port"]:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind(("0.0.0.0", new["port"]))
+    if new["domain"] != config["domain"] and not is_public_ipv4(new["domain"]):
+        require_dns(new["domain"])
+    if not certificate_info(new["domain"]):
+        raise ValueError("A valid SSL certificate for this host is required. Issue SSL first.")
+    data["pending"] = {"old": config, "until": time.time() + 300}
+    data["current"] = new
+    save(data)
+    try:
+        apply_config(new)
+    except Exception:
+        apply_config(config)
+        data["current"] = config
+        data.pop("pending", None)
+        save(data)
+        raise
+    return {"ok": True, "url": url(new), "pending": True}
+
+
+def initialize():
+    if not WEB.is_dir():
+        raise RuntimeError("ACME webroot is missing; run the installer first")
+    host = os.environ.get("SERVERCORE_INITIAL_HOST", "").strip().lower()
+    try:
+        port = int(os.environ.get("SERVERCORE_INITIAL_PORT", ""))
+    except ValueError:
+        raise ValueError("Initial panel port is invalid") from None
+    path = os.environ.get("SERVERCORE_INITIAL_PATH", "").strip()
+    config = valid({"domain": host, "port": port, "path": path})
+    if STORE.exists():
+        existing = state()
+        if valid(existing["current"]) != config:
+            raise ValueError("ServerCore is already initialized with different access settings")
+        expiry = issue(existing, config)
+        apply_config(config)
+        save(existing)
+        return {"ok": True, "url": url(config), "expiry": expiry}
+    data = {"current": config, "acme": [], "issued": []}
+    save(data)
+    expiry = issue(data, config)
+    apply_config(config)
+    write_access_file(config)
+    save(data)
+    return {"ok": True, "url": url(config), "expiry": expiry}
+
+
+if __name__ == "__main__":
+    try:
+        LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOCK_FILE, "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if len(sys.argv) > 1:
+                command = sys.argv[1]
+                if command == "init":
+                    print(json.dumps(initialize()), flush=True)
+                elif command == "expire":
+                    expire(state())
+                elif command == "rollback":
+                    print(json.dumps(handle({"op": "rollback"})), flush=True)
+                elif command == "set-password-cli":
+                    set_password_cli()
+                else:
+                    raise ValueError("Unknown command")
+            else:
+                raw = sys.stdin.buffer.readline(4097)
+                if len(raw) > 4096 or not raw.endswith(b"\n"):
+                    raise ValueError("Invalid request")
+                request = json.loads(raw)
+                if not isinstance(request, dict):
+                    raise ValueError("Invalid request")
+                print(json.dumps(handle(request)), flush=True)
+    except Exception as error:
+        message = str(error) if isinstance(error, (ValueError, RuntimeError)) else "Administrator busy or operation failed; check journal"
+        if len(sys.argv) > 1:
+            print(message, file=sys.stderr)
+            sys.exit(1)
+        print(json.dumps({"error": message}), flush=True)

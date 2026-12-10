@@ -1,0 +1,6 @@
+[Unit]
+Description=Renew ServerCore TLS certificates
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/certbot renew --quiet

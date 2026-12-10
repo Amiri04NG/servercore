@@ -1,0 +1,13 @@
+[Unit]
+Description=ServerCore Privileged Administration Socket
+
+[Socket]
+ListenStream=/run/servercore-admin.sock
+SocketUser=servercore
+SocketGroup=servercore
+SocketMode=0600
+Accept=yes
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

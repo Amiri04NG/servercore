@@ -1,0 +1,15 @@
+[Unit]
+Description=ServerCore Privileged Administration Request
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/servercore
+Environment=SERVERCORE_STATE_DIR=/var/lib/servercore
+StandardInput=socket
+StandardOutput=socket
+ExecStart=/usr/bin/python3 /opt/servercore/admin.py
+PrivateTmp=true
+ProtectHome=true
+UMask=0077

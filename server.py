@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+import os, time, json, socket, threading, re, urllib.request, urllib.error, collections, math, secrets, hashlib, hmac
+import ssl
+from urllib.parse import urlsplit, parse_qs
+# SERVERCORE_ACCESS_HANDOFF_V2
+# ServerCore Sanaei-inspired optimization patch v1
+from http.cookies import SimpleCookie, CookieError
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+BASE=Path(__file__).resolve().parent
+STATE=Path(os.environ.get('SERVERCORE_STATE_DIR',os.environ.get('STATE_DIRECTORY','/var/lib/servercore')))
+STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
+CFG=STATE/'config.json'
+ADMIN_SOCKET=os.environ.get('SERVERCORE_ADMIN_SOCKET','/run/servercore-admin.sock')
+lock=threading.Lock(); history=collections.deque(maxlen=721); current={}; prev=None; cpu_ema=None; pending={}; active={}; last_try={}
+def config():
+    with lock:
+        try: return json.loads(CFG.read_text())
+        except FileNotFoundError: return {}
+def save(d):
+    with lock:
+        tmp=CFG.with_suffix('.tmp'); fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
+        with os.fdopen(fd,'w') as f: json.dump(d,f)
+        os.replace(tmp,CFG)
+def send(c,msg):
+    if not c.get('token') or not c.get('uid'): raise ValueError('Save bot token and user ID first.')
+    req=urllib.request.Request('https://api.telegram.org/bot'+c['token']+'/sendMessage',data=json.dumps({'chat_id':c['uid'],'text':msg}).encode(),headers={'Content-Type':'application/json'})
+    try:
+        with urllib.request.urlopen(req,timeout=8) as r: ok=json.load(r).get('ok')
+    except (OSError,ValueError): raise ValueError('Telegram request failed. Check token, user ID, /start and network.') from None
+    if not ok: raise ValueError('Telegram did not accept the message.')
+def readcpu():
+    a=list(map(int,Path('/proc/stat').read_text().splitlines()[0].split()[1:9])); return sum(a),a[3]+a[4]
+def localip():
+    # Discover the outbound interface without embedding a server-specific IP.
+    try:
+        target=socket.getaddrinfo('one.one.one.one',80,socket.AF_INET,socket.SOCK_DGRAM)[0][4]
+        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+            s.connect(target)
+            return s.getsockname()[0]
+    except OSError:
+        return 'Unavailable'
+HOST=socket.gethostname(); IP=localip(); OS='Linux'
+try: OS=next(x.split('=',1)[1].strip('"') for x in Path('/etc/os-release').read_text().splitlines() if x.startswith('PRETTY_NAME='))
+except (OSError,StopIteration): pass
+G=1024**3
+def sample():
+    global prev, cpu_ema
+    cpu_now=readcpu(); cpu_old=prev; prev=cpu_now
+    if cpu_old is None:
+        raw_cpu=0.0
+    else:
+        total=cpu_now[0]-cpu_old[0]
+        raw_cpu=100*(1-(cpu_now[1]-cpu_old[1])/total) if total>0 else 0.0
+    raw_cpu=max(0.0,min(100.0,raw_cpu))
+    # Match the reference panel's light EMA smoothing without hiding the first real sample.
+    cpu=raw_cpu if cpu_ema is None or cpu_ema==0 else 0.3*raw_cpu+0.7*cpu_ema
+    cpu_ema=cpu
+    m={x.split(':')[0]:int(x.split()[1])*1024 for x in Path('/proc/meminfo').read_text().splitlines() if x.split(':')[0] in ('MemTotal','MemAvailable')}; rt=m['MemTotal']; ru=rt-m['MemAvailable']; s=os.statvfs('/'); dt=s.f_blocks*s.f_frsize; du=(s.f_blocks-s.f_bfree)*s.f_frsize; df=s.f_bavail*s.f_frsize
+    disk=100*du/dt if dt else 0.0
+    d=dict(t=time.time(),cpu=cpu,ram=100*ru/rt,disk=max(0.0,min(100.0,disk)),cores=os.cpu_count(),ram_total=rt/G,ram_used=ru/G,disk_total=dt/G,disk_used=du/G,disk_free=df/G,uptime=float(Path('/proc/uptime').read_text().split()[0]),hostname=HOST,ip=IP,os=OS)
+    with lock:
+        current.update(d); history.append({k:d[k] for k in ('t','cpu','ram','disk')})
+def sampler():
+    while True:
+        try: sample()
+        except Exception: print('Sampling failed',flush=True)
+        time.sleep(5)
+def alerts():
+    recipient=None
+    while True:
+        try:
+            c=config(); key=(c.get('token'),c.get('uid'))
+            if key!=recipient: active.clear(); last_try.clear(); recipient=key
+            with lock: d=dict(current)
+            if all(key) and d and time.time()-d['t']<20:
+                for name in ('cpu','ram','disk'):
+                    v=d[name]; old=active.get(name,False); target=True if v>=80 else False if v<75 else old
+                    if target==old: continue
+                    if time.monotonic()-last_try.get(name,-1000)<60:continue
+                    last_try[name]=time.monotonic()
+                    try:
+                        send(c,('🚨 ServerCore alert' if target else '✅ ServerCore recovered')+'\n'+HOST+'\n'+name.upper()+f': {v:.1f}%\nCPU {d["cpu"]:.1f}% | RAM {d["ram"]:.1f}% | Disk {d["disk"]:.1f}%');active[name]=target
+                    except ValueError: print('Telegram alert failed; will retry',flush=True)
+        except Exception: print('Alert worker failed',flush=True)
+        time.sleep(5)
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*a): pass
+    def reply(self,status,data,typ='application/json'):
+        b=json.dumps(data).encode() if typ=='application/json' else data
+        self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(b)
+    def allowed(self):
+        return self.headers.get('Host','').split(':')[0] in ('localhost','127.0.0.1')
+    def do_GET(self):
+        if not self.allowed(): return self.reply(403,{'error':'Local access only'})
+        if self.path=='/':return self.reply(200,(BASE/'index.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/api/status':
+            with lock: d=dict(current);d['history']=list(history)
+            return self.reply(200,d) if 't' in d and time.time()-d['t']<20 else self.reply(503,{'error':'Waiting for fresh data'})
+        if self.path=='/api/config':
+            c=config();return self.reply(200,{'uid':c.get('uid',''),'configured':bool(c.get('token'))})
+        return self.reply(404,{'error':'Not found'})
+    def do_POST(self):
+        if not self.allowed() or self.headers.get('X-ServerCore')!='1' or self.headers.get('Content-Type')!='application/json': return self.reply(403,{'error':'Forbidden'})
+        try:
+            n=int(self.headers.get('Content-Length','0')); assert 0<n<=4096; d=json.loads(self.rfile.read(n)); assert isinstance(d,dict)
+            if self.path=='/api/config':
+                c=config(); token=d.get('token') or c.get('token','');uid=d.get('uid','')
+                if not isinstance(token,str) or not re.fullmatch(r'[0-9]{5,16}:[A-Za-z0-9_-]{20,100}',token):raise ValueError('Invalid bot token format.')
+                if not isinstance(uid,str) or not re.fullmatch(r'[1-9][0-9]{0,18}',uid):raise ValueError('Enter a positive numeric Telegram user ID.')
+                save({'token':token,'uid':uid});return self.reply(200,{'ok':True})
+            if self.path=='/api/test':send(config(),'✅ ServerCore test message\n'+HOST);return self.reply(200,{'ok':True})
+            return self.reply(404,{'error':'Not found'})
+        except ValueError as e:return self.reply(400,{'error':str(e) if not isinstance(e,json.JSONDecodeError) else 'Invalid JSON'})
+        except (AssertionError,TypeError):return self.reply(400,{'error':'Invalid request'})
+        except Exception:return self.reply(500,{'error':'Request failed'})
+
+# Authentication is checked before every protected route.
+AUTH_STATE = STATE/'password-v2.json'
+AUTH_SOURCE = AUTH_STATE if AUTH_STATE.is_file() else BASE/'auth.json'
+if not AUTH_SOURCE.is_file():
+    raise RuntimeError('Password file is missing. Run the ServerCore installer first.')
+AUTH = json.loads(AUTH_SOURCE.read_text())
+SALT = bytes.fromhex(AUTH['salt']); HASH = bytes.fromhex(AUTH['hash'])
+# Legacy installations without an iterations field retain their old verifier
+# until the administrator changes the password; new installs use 600,000.
+PBKDF2_ITERATIONS = int(AUTH.get('iterations', 1000))
+if len(SALT)!=16 or len(HASH)!=32 or not 1000 <= PBKDF2_ITERATIONS <= 2000000:
+    raise RuntimeError('Invalid password credentials')
+auth_lock = threading.Lock(); sessions = {}; failures = 0; blocked_until = 0.0
+login_inflight=0
+LOGIN_MAX_FAILURES=5
+LOGIN_MAX_INFLIGHT=2
+LOGIN_BLOCK_SECONDS=300
+SESSION_TTL=1800
+
+def verify_password(password):
+    """Verify PBKDF2 outside auth_lock while reserving a bounded attempt slot."""
+    global failures, blocked_until, login_inflight
+    with auth_lock:
+        now=time.monotonic()
+        if now<blocked_until:
+            return 'blocked',None,None
+        if blocked_until:
+            failures=0; blocked_until=0.0
+        if failures+login_inflight>=LOGIN_MAX_FAILURES:
+            blocked_until=now+LOGIN_BLOCK_SECONDS
+            return 'blocked',None,None
+        if login_inflight>=LOGIN_MAX_INFLIGHT:
+            return 'busy',None,None
+        login_inflight+=1
+        salt_snapshot,hash_snapshot=SALT,HASH
+    try:
+        candidate=hashlib.pbkdf2_hmac('sha256',password.encode(),salt_snapshot,PBKDF2_ITERATIONS)
+    except Exception:
+        with auth_lock:
+            login_inflight-=1
+        raise
+    with auth_lock:
+        login_inflight-=1
+        if salt_snapshot!=SALT or hash_snapshot!=HASH:
+            return 'changed',salt_snapshot,hash_snapshot
+        if not hmac.compare_digest(candidate,hash_snapshot):
+            failures+=1
+            if failures>=LOGIN_MAX_FAILURES:
+                blocked_until=time.monotonic()+LOGIN_BLOCK_SECONDS
+            return 'invalid',salt_snapshot,hash_snapshot
+        failures=0
+        blocked_until=0.0
+        return 'ok',salt_snapshot,hash_snapshot
+
+admin_job_lock=threading.Lock(); admin_job={'state':'idle'}
+handoffs={}
+def admin_call(req,timeout=220):
+    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout);sock.connect(ADMIN_SOCKET);sock.sendall(json.dumps(req).encode()+b'\n')
+        with sock.makefile('rb') as f: r=json.loads(f.readline(16384))
+    if 'error' in r: raise ValueError(r['error'])
+    return r
+def admin_worker(req):
+    try:
+        result={'state':'done',**admin_call(req)}
+    except Exception as e:
+        result={'state':'error','error':str(e) if isinstance(e,ValueError) else 'Operation failed; check server journal'}
+        token=req.get('handoff_token')
+        if token:
+            with auth_lock: handoffs.pop(token,None)
+    if req.get('handoff_token') and result.get('state')=='done' and not result.get('pending'):
+        with auth_lock: handoffs.pop(req['handoff_token'],None)
+    with admin_job_lock:
+        admin_job.clear()
+        admin_job.update(result)
+class AuthHandler(Handler):
+    def end_headers(self):
+        if getattr(self,'session_cookie',None): self.send_header('Set-Cookie',self.session_cookie)
+        super().end_headers()
+    def session(self):
+        try:
+            c=SimpleCookie(); c.load(self.headers.get('Cookie','')); sid=c['sc_session'].value
+        except (KeyError,CookieError): return None
+        now=time.monotonic()
+        with auth_lock:
+            for k,v in list(sessions.items()):
+                if now-v>=SESSION_TTL: sessions.pop(k,None)
+            if sid not in sessions: return None
+            return sid
+    def redeem_handoff(self, token):
+        access=self.headers.get('X-ServerCore-Access','')
+        now=time.monotonic()
+        with auth_lock:
+            for k,v in list(sessions.items()):
+                if now-v>=SESSION_TTL: sessions.pop(k,None)
+            record=handoffs.pop(token,None)
+            valid_record=bool(
+                record and record.get('expires',0)>=now
+                and record.get('url')==access
+                and record.get('sid') in sessions
+            )
+            if valid_record:
+                sessions.pop(record['sid'],None)
+                sid=secrets.token_urlsafe(32)
+                sessions[sid]=now
+        if not valid_record:
+            return self.reply(403,{'error':'Invalid or expired access handoff'})
+        parsed=urlsplit(access)
+        if parsed.scheme!='https' or not parsed.path.startswith('/') or parsed.path=='/':
+            with auth_lock: sessions.pop(sid,None)
+            return self.reply(403,{'error':'Invalid access destination'})
+        self.session_cookie='sc_session='+sid+'; Path=/; Max-Age=1800; Secure; HttpOnly; SameSite=Strict'
+        # The one-time token proves the previous authenticated session. Confirm
+        # the new route automatically; retry briefly if the apply worker holds admin.lock.
+        for _ in range(10):
+            try:
+                admin_call({'op':'confirm','via':access},3)
+                break
+            except Exception:
+                time.sleep(.25)
+        self.send_response(303)
+        self.send_header('Location',parsed.path+'#access-success')
+        self.send_header('Cache-Control','no-store')
+        self.send_header('Referrer-Policy','no-referrer')
+        self.end_headers()
+    def do_GET(self):
+        if not self.allowed(): return self.reply(403,{'error':'Forbidden'})
+        parsed=urlsplit(self.path)
+        if parsed.path=='/':
+            handoff=parse_qs(parsed.query).get('handoff',[])
+            if len(handoff)==1: return self.redeem_handoff(handoff[0])
+            if not self.session():
+                return self.reply(200,(BASE/'login.html').read_bytes(),'text/html; charset=utf-8')
+        if not self.session(): return self.reply(401,{'error':'Login required'})
+        if parsed.path=='/api/panel-access':
+            try: return self.reply(200,admin_call({'op':'status'},3))
+            except Exception: return self.reply(503,{'error':'Settings service busy; retry shortly.'})
+        if parsed.path=='/api/access-job':
+            with admin_job_lock: return self.reply(200,dict(admin_job))
+        return super().do_GET()
+    def do_POST(self):
+        global failures, blocked_until, SALT, HASH, PBKDF2_ITERATIONS
+        if not self.allowed() or self.headers.get('X-ServerCore')!='1' or self.headers.get('Content-Type')!='application/json': return self.reply(403,{'error':'Forbidden'})
+        if self.path=='/api/login':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=1024: raise ValueError()
+                d=json.loads(self.rfile.read(n)); p=d.get('password','')
+                if not isinstance(p,str) or len(p)>128: raise ValueError()
+            except (ValueError,TypeError,AttributeError): return self.reply(400,{'error':'Invalid request'})
+            result,salt_snapshot,hash_snapshot=verify_password(p)
+            if result=='blocked': return self.reply(429,{'error':'Too many attempts. Try again in 5 minutes.'})
+            if result=='busy': return self.reply(503,{'error':'Login check is busy. Please retry in a moment.'})
+            if result!='ok': return self.reply(401,{'error':'Incorrect password'})
+            with auth_lock:
+                # Reject a login computed against a password that changed meanwhile.
+                if salt_snapshot!=SALT or hash_snapshot!=HASH:
+                    return self.reply(401,{'error':'Credentials changed. Please try again.'})
+                now=time.monotonic()
+                for k,v in list(sessions.items()):
+                    if now-v>=SESSION_TTL: sessions.pop(k,None)
+                while len(sessions)>=32: sessions.pop(min(sessions,key=sessions.get))
+                sid=secrets.token_urlsafe(32); sessions[sid]=time.monotonic()
+            self.session_cookie='sc_session='+sid+'; Path=/; Max-Age=1800; Secure; HttpOnly; SameSite=Strict'
+            return self.reply(200,{'ok':True})
+        sid=self.session()
+        if not sid: return self.reply(401,{'error':'Login required'})
+        if self.path=='/api/manage-access':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=4096: raise ValueError()
+                d=json.loads(self.rfile.read(n)); op=d.get('op'); pw=d.get('current','')
+                if op not in ('apply','issue','renew','confirm','rollback') or not isinstance(pw,str) or len(pw)>128: raise ValueError()
+            except (ValueError,TypeError,AttributeError): return self.reply(400,{'error':'Invalid request'})
+            if op!='issue':
+                result,salt_snapshot,hash_snapshot=verify_password(pw)
+                if result=='blocked': return self.reply(429,{'error':'Try again in 5 minutes.'})
+                if result=='busy': return self.reply(503,{'error':'Password check is busy. Please retry in a moment.'})
+                if result=='invalid': return self.reply(400,{'error':'Incorrect current password'})
+                if result!='ok': return self.reply(409,{'error':'Credentials changed. Please retry.'})
+                with auth_lock:
+                    if sid not in sessions or salt_snapshot!=SALT or hash_snapshot!=HASH:
+                        return self.reply(401,{'error':'Login required'})
+            else:
+                # Issuing a certificate does not change panel access; the authenticated
+                # session is sufficient. Applying the new address still requires password.
+                with auth_lock:
+                    if sid not in sessions: return self.reply(401,{'error':'Login required'})
+            cfg=d.get('config',{})
+            handoff_url=None
+            token=None
+            if op=='apply':
+                if not isinstance(cfg,dict): return self.reply(400,{'error':'Invalid access settings'})
+                domain=cfg.get('domain')
+                port=cfg.get('port')
+                path=cfg.get('path')
+                if (not isinstance(domain,str)
+                    or not re.fullmatch(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}',domain)
+                    or type(port)!=int or not 20000<=port<=59999
+                    or not isinstance(path,str) or not re.fullmatch(r'[A-Za-z0-9]{32}',path)):
+                    return self.reply(400,{'error':'Invalid access settings'})
+                target=f'https://{domain}:{port}/{path}/'
+                token=secrets.token_urlsafe(32)
+                handoff_url=target+'?handoff='+token
+            with admin_job_lock:
+                if admin_job.get('state')=='running': return self.reply(409,{'error':'An operation is already running'})
+                admin_job.clear(); admin_job.update(state='running')
+            req={'op':op,'config':cfg,'via':self.headers.get('X-ServerCore-Access','')}
+            if token:
+                req['handoff_token']=token
+                req['handoff_url']=handoff_url
+                now=time.monotonic()
+                with auth_lock:
+                    for key,value in list(handoffs.items()):
+                        if value.get('expires',0)<now: handoffs.pop(key,None)
+                    if len(handoffs)>=64:
+                        oldest=min(handoffs,key=lambda key:handoffs[key].get('expires',0))
+                        handoffs.pop(oldest,None)
+                    handoffs[token]={'sid':sid,'url':target,'expires':now+300}
+            threading.Thread(target=admin_worker,args=(req,),daemon=True).start()
+            response={'ok':True}
+            if handoff_url: response['handoff_url']=handoff_url
+            return self.reply(202,response)
+        if self.path=='/api/change-password':
+            try:
+                n=int(self.headers.get('Content-Length','0'))
+                if not 0<n<=1024:
+                    raise ValueError()
+                d=json.loads(self.rfile.read(n))
+                old=d.get('current','')
+                new=d.get('password','')
+                if not isinstance(old,str) or len(old)>128:
+                    raise ValueError()
+                if not isinstance(new,str):
+                    raise ValueError()
+            except (ValueError,TypeError,AttributeError):
+                return self.reply(400,{'error':'Invalid request'})
+
+            if not (
+                re.fullmatch(r'[A-Za-z0-9@#%_(&)!$]{15}',new)
+                and re.search(r'[A-Z]',new)
+                and re.search(r'[a-z]',new)
+                and re.search(r'[0-9]',new)
+                and re.search(r'[@#%_(&)!$]',new)
+            ):
+                return self.reply(400,{'error':'Use exactly 15 characters including uppercase, lowercase, number and symbol.'})
+
+            result,salt_snapshot,hash_snapshot=verify_password(old)
+            if result=='blocked': return self.reply(429,{'error':'Try again in 5 minutes.'})
+            if result=='busy': return self.reply(503,{'error':'Password check is busy. Please retry in a moment.'})
+            if result=='invalid': return self.reply(400,{'error':'Incorrect current password'})
+            if result!='ok': return self.reply(409,{'error':'Credentials changed. Please retry.'})
+
+            with auth_lock:
+                if sid not in sessions:
+                    return self.reply(401,{'error':'Login required'})
+                if salt_snapshot!=SALT or hash_snapshot!=HASH:
+                    return self.reply(409,{'error':'Credentials changed. Please retry.'})
+            try:
+                updated=admin_call({
+                    'op':'set-password',
+                    'password':new,
+                    'expected_salt':salt_snapshot.hex(),
+                    'expected_hash':hash_snapshot.hex(),
+                },timeout=30)
+                salt=bytes.fromhex(updated['salt'])
+                digest=bytes.fromhex(updated['hash'])
+                new_iterations=int(updated['iterations'])
+            except Exception as e:
+                message=str(e) if isinstance(e,ValueError) else 'Password service unavailable. Please retry.'
+                return self.reply(503,{'error':message})
+            with auth_lock:
+                if salt_snapshot!=SALT or hash_snapshot!=HASH:
+                    return self.reply(409,{'error':'Credentials changed. Please sign in again.'})
+                SALT,HASH,PBKDF2_ITERATIONS=salt,digest,new_iterations
+                sessions.clear()
+                failures=0
+                blocked_until=0.0
+            self.session_cookie='sc_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0'
+            return self.reply(200,{'ok':True})
+        if self.path=='/api/touch': return self.reply(200,{'ok':True})
+        if self.path=='/api/logout':
+            with auth_lock: sessions.pop(sid,None)
+            self.session_cookie='sc_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0'
+            return self.reply(200,{'ok':True})
+        return super().do_POST()
+
+if __name__=='__main__':
+    threading.Thread(target=sampler,daemon=True).start();threading.Thread(target=alerts,daemon=True).start()
+    ThreadingHTTPServer(('127.0.0.1',int(os.getenv('PORT','8765'))),AuthHandler).serve_forever()

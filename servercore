@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+APP_DIR="/opt/servercore"
+STATE_DIR="/var/lib/servercore"
+REPO_URL="https://github.com/Amiri04NG/servercore.git"
+
+if [[ ${EUID} -ne 0 ]]; then
+    if command -v sudo >/dev/null 2>&1; then
+        exec sudo /usr/local/bin/ServerCore "$@"
+    fi
+    echo "Root privileges are required. Run: su -c ServerCore" >&2
+    exit 1
+fi
+if [[ ! -d "$APP_DIR/.git" || ! -f "$APP_DIR/admin.py" ]]; then
+    echo "ServerCore installation was not found. Run the installer first." >&2
+    exit 1
+fi
+
+pause() { read -r -p "Press Enter to return to the menu..." _; }
+
+show_login_info() {
+    python3 - "$STATE_DIR/admin-state.json" "$STATE_DIR/login-info.json" <<'PY'
+import json, sys
+state_path, info_path = sys.argv[1:]
+try:
+    with open(state_path) as f:
+        state = json.load(f)
+    config = state["current"]
+    with open(info_path) as f:
+        info = json.load(f)
+    print("\nServerCore login information")
+    print("----------------------------")
+    print("URL             :", f"https://{config['domain']}:{config['port']}/{config['path']}/")
+    print("Host            :", config["domain"])
+    print("Port            :", config["port"])
+    print("Security path   :", config["path"])
+    print("Login           : password only (no username)")
+    print("Password        :", info["password"])
+    print("\nThis password is read from a root-only file (mode 0600).")
+except FileNotFoundError:
+    print("Login information is incomplete. Use Change Password to set a new password.")
+except Exception:
+    print("Could not read login information. Check /var/lib/servercore permissions and state files.")
+PY
+}
+
+change_password() {
+    /usr/bin/python3 "$APP_DIR/admin.py" set-password-cli
+    systemctl restart servercore.service
+    echo "Panel password changed successfully."
+}
+
+update_panel() {
+    local stamp backup
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    install -d -m 0700 /var/backups
+    backup="/var/backups/servercore-app-${stamp}.tar.gz"
+    echo "Creating source backup: $backup"
+    tar -czf "$backup" --exclude=.git -C /opt servercore
+    echo "Fetching the latest public release..."
+    git -C "$APP_DIR" fetch --depth 1 origin main
+    for required in server.py admin.py install.sh uninstall.sh systemd/servercore.service systemd/servercore-admin.socket; do
+        if ! git -C "$APP_DIR" cat-file -e "origin/main:$required" 2>/dev/null; then
+            echo "The GitHub main branch does not yet contain a complete ServerCore release."
+            echo "The local test installation has not been changed."
+            return 1
+        fi
+    done
+    git -C "$APP_DIR" reset --hard origin/main
+    chmod 0755 "$APP_DIR/install.sh" "$APP_DIR/servercore" "$APP_DIR/uninstall.sh"
+    for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
+        install -m 0644 "$APP_DIR/systemd/$unit" "/etc/systemd/system/$unit"
+    done
+    install -m 0755 "$APP_DIR/servercore" /usr/local/bin/ServerCore
+    ln -sfn /usr/local/bin/ServerCore /usr/local/bin/servercore
+    install -m 0755 "$APP_DIR/uninstall.sh" /usr/local/sbin/servercore-uninstall
+    systemctl daemon-reload
+    systemctl restart servercore.service
+    systemctl restart servercore-admin.socket
+    echo "Update completed. Backup: $backup"
+}
+
+renew_ssl() {
+    local result
+    result="$(printf '{"op":"renew"}\n' | /usr/bin/python3 "$APP_DIR/admin.py")"
+    python3 - "$result" <<'PY'
+import json, sys
+try:
+    data = json.loads(sys.argv[1])
+    print("SSL renewal completed.")
+    if data.get("url"):
+        print("Panel URL:", data["url"])
+    if data.get("expiry"):
+        print("Certificate expires:", data["expiry"])
+except Exception:
+    print(sys.argv[1])
+PY
+}
+
+while true; do
+    clear 2>/dev/null || true
+    echo "========================================"
+    echo "              ServerCore"
+    echo "========================================"
+    echo "1) Update"
+    echo "2) Login Information (URL / Password)"
+    echo "3) Change Password"
+    echo "4) SSL (Check / Renew)"
+    echo "5) Exit"
+    echo "6) Uninstall ServerCore"
+    echo
+    read -r -p "Select an option [1-6]: " choice
+    case "$choice" in
+        1)
+            update_panel || echo "Update failed. Check the messages above."
+            pause
+            ;;
+        2)
+            show_login_info
+            pause
+            ;;
+        3)
+            change_password || echo "Password change failed."
+            pause
+            ;;
+        4)
+            renew_ssl || echo "SSL operation failed. Check the administrator journal."
+            pause
+            ;;
+        5)
+            exit 0
+            ;;
+        6)
+            /usr/local/sbin/servercore-uninstall
+            exit 0
+            ;;
+        *)
+            echo "Invalid option."
+            pause
+            ;;
+    esac
+done

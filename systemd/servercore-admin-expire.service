@@ -1,0 +1,13 @@
+[Unit]
+Description=Rollback unconfirmed ServerCore access changes
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/servercore
+Environment=SERVERCORE_STATE_DIR=/var/lib/servercore
+ExecStart=/usr/bin/python3 /opt/servercore/admin.py expire
+PrivateTmp=true
+ProtectHome=true
+UMask=0077

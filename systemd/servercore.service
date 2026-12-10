@@ -1,0 +1,36 @@
+[Unit]
+Description=ServerCore Web Panel
+After=network-online.target apache2.service
+Wants=network-online.target
+Requires=apache2.service
+
+[Service]
+Type=simple
+User=servercore
+Group=servercore
+WorkingDirectory=/opt/servercore
+Environment=PORT=8765
+Environment=SERVERCORE_STATE_DIR=/var/lib/servercore
+Environment=SERVERCORE_ADMIN_SOCKET=/run/servercore-admin.sock
+StateDirectory=servercore
+StateDirectoryMode=0750
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/servercore/server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/servercore
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+PrivateDevices=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

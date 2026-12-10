@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+REPO_URL="https://github.com/Amiri04NG/servercore.git"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+APP_DIR="/opt/servercore"
+STATE_DIR="/var/lib/servercore"
+WEBROOT="/var/www/servercore-acme"
+SYSTEMD_DIR="/etc/systemd/system"
+CERT_NAME=""
+CREATED_APP=0
+CREATED_USER=0
+CREATED_STATE=0
+CREATED_WEBROOT=0
+CONFIG_STARTED=0
+UNITS_INSTALLED=0
+HOOK_INSTALLED=0
+CERT_ISSUANCE_STARTED=0
+FIREWALL_RULES=0
+
+fail() { echo "ERROR: $*" >&2; exit 1; }
+log() { printf '\n\033[1;36m[ServerCore]\033[0m %s\n' "$*"; }
+
+remove_tagged_ufw_rules() {
+    command -v ufw >/dev/null 2>&1 || return 0
+    ufw --force delete allow 80/tcp comment 'ServerCore ACME' >/dev/null 2>&1 || true
+    if [[ "${PANEL_PORT:-}" =~ ^[0-9]+$ ]]; then
+        ufw --force delete allow "${PANEL_PORT}/tcp" comment 'ServerCore panel' >/dev/null 2>&1 || true
+    fi
+    local ssh_port
+    ssh_port="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
+    [[ "$ssh_port" =~ ^[0-9]+$ ]] || ssh_port=22
+    ufw --force delete allow "${ssh_port}/tcp" comment 'ServerCore SSH safety' >/dev/null 2>&1 || true
+    mapfile -t rule_ids < <(ufw status numbered 2>/dev/null | sed -nE '/# ServerCore (ACME|panel|SSH safety)$/s/^\[ *([0-9]+)\].*/\1/p' | sort -rn)
+    for rule_id in "${rule_ids[@]:-}"; do
+        [[ -n "$rule_id" ]] && ufw --force delete "$rule_id" >/dev/null 2>&1 || true
+    done
+}
+
+cleanup_failed_install() {
+    local rc=$?
+    if [[ $rc -ne 0 ]]; then
+        echo "\nInstallation failed. Removing only the partial ServerCore installation..." >&2
+        if [[ $UNITS_INSTALLED -eq 1 ]]; then
+            for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
+                systemctl disable --now "$unit" >/dev/null 2>&1 || true
+                rm -f "$SYSTEMD_DIR/$unit"
+            done
+        fi
+        if [[ $CONFIG_STARTED -eq 1 ]]; then
+            a2dissite servercore-panel.conf >/dev/null 2>&1 || true
+            a2dissite servercore-acme.conf >/dev/null 2>&1 || true
+            rm -f /etc/apache2/sites-available/servercore-panel.conf /etc/apache2/sites-available/servercore-acme.conf
+            if apache2ctl configtest >/dev/null 2>&1; then systemctl reload apache2 >/dev/null 2>&1 || true; fi
+        fi
+        if [[ $CERT_ISSUANCE_STARTED -eq 1 && -n "$CERT_NAME" ]] && command -v certbot >/dev/null 2>&1; then
+            certbot delete --cert-name "$CERT_NAME" --non-interactive --quiet >/dev/null 2>&1 || true
+        fi
+        [[ $HOOK_INSTALLED -eq 1 ]] && rm -f /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        [[ $FIREWALL_RULES -eq 1 ]] && remove_tagged_ufw_rules
+        [[ $CREATED_APP -eq 1 ]] && rm -rf "$APP_DIR"
+        [[ $CREATED_STATE -eq 1 ]] && rm -rf "$STATE_DIR"
+        [[ $CREATED_WEBROOT -eq 1 ]] && rm -rf "$WEBROOT"
+        [[ $CREATED_USER -eq 1 ]] && userdel servercore >/dev/null 2>&1 || true
+        echo "Partial ServerCore files have been removed. System packages were left installed." >&2
+    fi
+    exit "$rc"
+}
+trap cleanup_failed_install EXIT
+
+[[ ${EUID} -eq 0 ]] || fail "Run as root: sudo bash install.sh"
+[[ -r /etc/os-release ]] || fail "Cannot identify this Linux distribution."
+[[ -d /run/systemd/system ]] || fail "ServerCore requires systemd."
+. /etc/os-release
+case "${ID:-}" in
+    ubuntu|debian) ;;
+    *) fail "Supported operating systems: Ubuntu and Debian. Detected: ${PRETTY_NAME:-unknown}" ;;
+esac
+
+[[ ! -e "$APP_DIR" ]] || fail "$APP_DIR already exists. Use the ServerCore menu to update, or uninstall the existing installation first."
+[[ ! -e "$STATE_DIR" ]] || fail "$STATE_DIR already exists. Inspect or remove the previous ServerCore state before installing."
+[[ ! -e "$WEBROOT" ]] || fail "$WEBROOT already exists. Inspect the previous ACME webroot before installing."
+[[ ! -e /etc/apache2/sites-available/servercore-panel.conf && ! -e /etc/apache2/sites-available/servercore-acme.conf ]] || fail "ServerCore Apache configuration already exists. Inspect the previous installation first."
+for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
+    [[ ! -e "$SYSTEMD_DIR/$unit" ]] || fail "A ServerCore systemd unit already exists: $unit. Inspect the previous installation first."
+done
+[[ ! -e /usr/local/bin/ServerCore && ! -e /usr/local/bin/servercore && ! -e /usr/local/sbin/servercore-uninstall ]] || fail "A ServerCore terminal command already exists. Inspect the previous installation first."
+[[ ! -e /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache ]] || fail "A ServerCore Certbot renewal hook already exists. Inspect the previous installation first."
+! id servercore >/dev/null 2>&1 || fail "The servercore system account already exists. Inspect the previous installation before continuing."
+
+log "Checking system and installing prerequisites"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y apache2 snapd python3 python3-venv curl git openssl iproute2 ufw ca-certificates
+command -v python3 >/dev/null || fail "Python 3 installation failed."
+command -v apache2ctl >/dev/null || fail "Apache installation failed."
+
+log "Installing Certbot (Snap)"
+systemctl enable --now snapd.socket >/dev/null 2>&1 || true
+snap install core >/dev/null 2>&1 || snap refresh core >/dev/null 2>&1
+if snap list certbot >/dev/null 2>&1; then
+    snap refresh certbot --channel=latest/stable
+else
+    snap install certbot --classic
+fi
+ln -sf /snap/bin/certbot /usr/local/bin/certbot
+CERTBOT_VERSION="$(/usr/local/bin/certbot --version 2>&1)"
+python3 - "$CERTBOT_VERSION" <<'PY'
+import re, sys
+m = re.search(r"(\d+)\.(\d+)\.(\d+)", sys.argv[1])
+version = tuple(map(int, m.groups())) if m else (0, 0, 0)
+if version < (5, 4, 0):
+    sys.exit("Certbot 5.4.0+ is required for Let's Encrypt IP-address certificates via webroot.")
+PY
+
+log "Preparing ServerCore source"
+CREATED_APP=1
+if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR/systemd/servercore.service" ]]; then
+    echo "Using the local source package for this installation/test."
+    install -d -m 0755 "$APP_DIR"
+    for item in server.py admin.py index.html login.html install.sh servercore uninstall.sh requirements.txt README.md SECURITY.md TESTING.md .gitignore .github systemd; do
+        [[ -e "$SCRIPT_DIR/$item" ]] && cp -a "$SCRIPT_DIR/$item" "$APP_DIR/"
+    done
+    if [[ -d "$SCRIPT_DIR/.git" ]]; then
+        cp -a "$SCRIPT_DIR/.git" "$APP_DIR/.git"
+    fi
+    if [[ ! -d "$APP_DIR/.git" ]]; then
+        git -C "$APP_DIR" init -b main >/dev/null
+        git -C "$APP_DIR" add -A
+        git -C "$APP_DIR" -c user.name="ServerCore Installer" -c user.email="servercore@localhost" commit -m "Prepare local ServerCore test install" >/dev/null
+    fi
+    if git -C "$APP_DIR" remote get-url origin >/dev/null 2>&1; then
+        git -C "$APP_DIR" remote set-url origin "$REPO_URL"
+    else
+        git -C "$APP_DIR" remote add origin "$REPO_URL"
+    fi
+else
+    echo "No local source package detected; cloning the published GitHub source."
+    git clone --depth 1 "$REPO_URL" "$APP_DIR"
+fi
+[[ -f "$APP_DIR/server.py" && -f "$APP_DIR/admin.py" && -f "$APP_DIR/uninstall.sh" && -f "$APP_DIR/systemd/servercore.service" ]] || fail "The selected source does not contain a complete ServerCore release."
+
+log "Preparing the dedicated service account and private state directory"
+useradd --system --home-dir "$STATE_DIR" --shell /usr/sbin/nologin servercore
+CREATED_USER=1
+CREATED_STATE=1
+install -d -o servercore -g servercore -m 0750 "$STATE_DIR"
+CREATED_WEBROOT=1
+install -d -o root -g root -m 0755 "$WEBROOT/.well-known/acme-challenge"
+chmod 0755 "$WEBROOT" "$WEBROOT/.well-known" "$WEBROOT/.well-known/acme-challenge"
+
+log "Enabling Apache modules"
+a2enmod ssl proxy proxy_http headers >/dev/null
+systemctl enable --now apache2
+
+log "Detecting the public IPv4 address"
+PUBLIC_IPV4="$(curl -4fsS --max-time 10 https://api.ipify.org | tr -d '[:space:]')" || fail "Could not detect the public IPv4 address. Check outbound internet access."
+
+log "Choosing the panel address"
+read -r -p "Domain name or public IPv4 (leave blank to use $PUBLIC_IPV4): " PANEL_HOST
+PANEL_HOST="$(printf '%s' "${PANEL_HOST:-$PUBLIC_IPV4}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+python3 - "$PANEL_HOST" "$PUBLIC_IPV4" <<'PY'
+import ipaddress, re, socket, sys
+host, public_ip = sys.argv[1:]
+try:
+    address = ipaddress.ip_address(host)
+    if not isinstance(address, ipaddress.IPv4Address) or not address.is_global:
+        raise ValueError()
+    if str(address) != public_ip:
+        sys.exit("The selected IP must be this server's detected public IPv4 address: " + public_ip)
+except ValueError as exc:
+    if str(exc).startswith("The selected IP"):
+        raise
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host):
+        sys.exit("Enter a valid domain name or this server's public IPv4 address.")
+    try:
+        records = {item[4][0].split("%", 1)[0] for item in socket.getaddrinfo(host, 80, type=socket.SOCK_STREAM)}
+    except OSError:
+        sys.exit("DNS lookup failed. Create an A record pointing to " + public_ip + " and retry.")
+    if records != {public_ip}:
+        sys.exit("DNS for this domain must resolve only to " + public_ip + ". Correct the A record and remove conflicting AAAA records or proxying.")
+PY
+
+log "Choosing the HTTPS port"
+while true; do
+    read -r -p "HTTPS port 20000-59999 (blank for a secure random free port): " PORT_INPUT
+    if [[ -z "$PORT_INPUT" ]]; then
+        PANEL_PORT="$(python3 - <<'PY'
+import secrets, socket, sys
+for _ in range(1000):
+    port = 20000 + secrets.randbelow(40000)
+    sock = socket.socket()
+    try:
+        sock.bind(("0.0.0.0", port))
+        print(port)
+        sock.close()
+        break
+    except OSError:
+        sock.close()
+else:
+    sys.exit("Could not find a free port in the permitted range.")
+PY
+)" || fail "Could not select a free port."
+    else
+        PANEL_PORT="$PORT_INPUT"
+    fi
+    if python3 - "$PANEL_PORT" <<'PY'
+import socket, sys
+try:
+    port = int(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+if not 20000 <= port <= 59999:
+    sys.exit(1)
+sock = socket.socket()
+try:
+    sock.bind(("0.0.0.0", port))
+except OSError:
+    sys.exit(1)
+finally:
+    sock.close()
+PY
+    then
+        break
+    fi
+    echo "Invalid or occupied port. Choose another one."
+done
+
+PANEL_PATH="$(python3 - <<'PY'
+import secrets, string
+alphabet = string.ascii_letters + string.digits
+print(''.join(secrets.choice(alphabet) for _ in range(32)))
+PY
+)"
+INITIAL_PASSWORD="$(python3 - <<'PY'
+import secrets, string
+alphabet = string.ascii_letters + string.digits + "!@#$%_-+"
+while True:
+    value = ''.join(secrets.choice(alphabet) for _ in range(20))
+    if any(c.isupper() for c in value) and any(c.islower() for c in value) and any(c.isdigit() for c in value) and any(c in "!@#$%_-+" for c in value):
+        print(value)
+        break
+PY
+)"
+read -r -p "Email for Let's Encrypt notices (optional): " LE_EMAIL
+CERT_NAME="$(python3 - "$PANEL_HOST" <<'PY'
+import hashlib, sys
+print("servercore-" + hashlib.sha256(sys.argv[1].encode()).hexdigest()[:20])
+PY
+)"
+
+log "Creating password hash and root-only login information"
+SERVERCORE_INITIAL_PASSWORD="$INITIAL_PASSWORD" python3 - "$STATE_DIR/password-v2.json" "$STATE_DIR/login-info.json" <<'PY'
+import hashlib, json, os, pwd, secrets, sys
+password_path, info_path = sys.argv[1:]
+password = os.environ["SERVERCORE_INITIAL_PASSWORD"]
+salt = secrets.token_bytes(16)
+iterations = 600000
+digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, iterations)
+account = pwd.getpwnam("servercore")
+
+def write(path, data, mode, uid, gid):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        os.fchown(fd, uid, gid)
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w") as stream:
+            json.dump(data, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except Exception:
+        try: os.close(fd)
+        except OSError: pass
+        raise
+
+write(password_path, {"salt": salt.hex(), "hash": digest.hex(), "iterations": iterations}, 0o600, account.pw_uid, account.pw_gid)
+write(info_path, {"password": password}, 0o600, 0, 0)
+PY
+
+log "Installing ServerCore systemd units and terminal commands"
+UNITS_INSTALLED=1
+for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
+    install -m 0644 "$APP_DIR/systemd/$unit" "$SYSTEMD_DIR/$unit"
+done
+install -m 0755 "$APP_DIR/servercore" /usr/local/bin/ServerCore
+ln -sfn /usr/local/bin/ServerCore /usr/local/bin/servercore
+install -m 0755 "$APP_DIR/uninstall.sh" /usr/local/sbin/servercore-uninstall
+
+install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+HOOK_INSTALLED=1
+cat > /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache <<'HOOK'
+#!/bin/sh
+/usr/bin/systemctl reload apache2
+HOOK
+chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache
+
+systemctl daemon-reload
+systemctl enable --now servercore-admin.socket
+systemctl enable --now servercore.service
+
+log "Configuring firewall rules"
+FIREWALL_RULES=1
+if ufw status 2>/dev/null | grep -q '^Status: active'; then
+    ufw allow 80/tcp comment 'ServerCore ACME' >/dev/null
+    ufw allow "${PANEL_PORT}/tcp" comment 'ServerCore panel' >/dev/null
+else
+    ufw allow 80/tcp comment 'ServerCore ACME' >/dev/null
+    ufw allow "${PANEL_PORT}/tcp" comment 'ServerCore panel' >/dev/null
+    read -r -p "UFW is inactive. Enable it now? SSH access will be allowed first [y/N]: " ENABLE_UFW
+    if [[ "$ENABLE_UFW" =~ ^[Yy]$ ]]; then
+        SSH_PORT="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
+        [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || SSH_PORT=22
+        ufw allow "${SSH_PORT}/tcp" comment 'ServerCore SSH safety' >/dev/null
+        ufw --force enable
+    else
+        echo "UFW rules were added but the firewall remains inactive. Open TCP 80 and ${PANEL_PORT} in your provider firewall if needed."
+    fi
+fi
+
+log "Requesting SSL and running the HTTPS health check"
+CONFIG_STARTED=1
+CERT_ISSUANCE_STARTED=1
+SERVERCORE_INITIAL_HOST="$PANEL_HOST" \
+SERVERCORE_INITIAL_PORT="$PANEL_PORT" \
+SERVERCORE_INITIAL_PATH="$PANEL_PATH" \
+SERVERCORE_LE_EMAIL="$LE_EMAIL" \
+    /usr/bin/python3 "$APP_DIR/admin.py" init
+
+systemctl enable --now servercore-admin-expire.timer
+if systemctl list-unit-files snap.certbot.renew.timer --no-legend 2>/dev/null | grep -q snap.certbot.renew.timer; then
+    systemctl disable --now snap.certbot.renew.timer >/dev/null 2>&1 || true
+fi
+systemctl enable --now servercore-certbot-renew.timer
+systemctl is-active --quiet servercore.service || fail "ServerCore service did not start."
+systemctl is-active --quiet servercore-admin.socket || fail "ServerCore administrator socket did not start."
+systemctl is-active --quiet apache2 || fail "Apache did not start."
+
+log "Installation completed successfully"
+echo
+echo "Panel URL : https://${PANEL_HOST}:${PANEL_PORT}/${PANEL_PATH}/"
+echo "Username  : none (password-only login)"
+echo "Password  : ${INITIAL_PASSWORD}"
+echo
+echo "Terminal menu: sudo ServerCore"
+echo "Login information is stored in a root-only file (0600) so the menu can display it."
+echo "IP-address certificates are short-lived (160 hours); the renewal timer checks twice daily."
+echo "If your provider has a separate firewall, allow TCP 80 and ${PANEL_PORT}."
+echo "Save the initial password securely."
+
+unset INITIAL_PASSWORD
+trap - EXIT
+exit 0

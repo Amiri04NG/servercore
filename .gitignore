@@ -1,0 +1,43 @@
+# Runtime state and credentials
+.env
+.env.*
+*.env
+auth.json
+admin-state.json
+panel-info.json
+access.env
+admin.lock
+login-info.json
+password-v2.json
+state/
+var/
+data/
+config/
+config.json
+*.key
+*.pem
+*.crt
+*.cer
+*.p12
+*.pfx
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local/editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+*.backup*
+*.bak
+*.old
+*.orig
+*.tmp

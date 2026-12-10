@@ -1,0 +1,737 @@
+<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><title>ServerCore — Server monitoring</title><style>
+:root{color-scheme:dark;--bg:#111214;--side:#151619;--card:#1b1d21;--line:#2b2e34;--text:#f0f2f5;--muted:#9a9fa9;--blue:#77a9ff;--active:#1b2d46;--green:#57cfa7}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}body.light{color-scheme:light;--bg:#f4f6f9;--side:#fff;--card:#fff;--line:#e1e5eb;--text:#202b3b;--muted:#667387;--blue:#2465c7;--active:#e6effe;--green:#168763}button,input{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:3px}button{border:0;background:none}svg{display:block}.ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}.shell{min-height:100dvh;display:grid;grid-template-columns:226px minmax(0,1fr)}aside{position:sticky;top:0;height:100dvh;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px}.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:-.5px;padding:8px 7px 23px}.logo{width:33px;height:33px;background:#284d84;color:#fff;display:grid;place-items:center;border-radius:10px;flex:none}.brand .toggle{margin-left:auto;padding:3px;color:var(--muted)}nav{display:grid;gap:5px;border-top:1px solid var(--line);padding-top:16px}.nav{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border-radius:8px;padding:12px 10px;color:var(--muted);white-space:nowrap}.nav:hover,.nav.active{background:var(--active);color:var(--blue)}.chev{margin-left:auto;transition:transform .15s}.nav[aria-expanded=true] .chev{transform:rotate(180deg)}.sub{padding-left:17px}.aside-bottom{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}.version{color:var(--muted);font-size:11px;padding:10px}.main{min-width:0}.topbar{height:61px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:0 28px;color:var(--muted);gap:10px}.mobile-menu{display:none}.topright{display:flex;align-items:center;gap:12px}.demo{border:1px solid var(--line);border-radius:6px;padding:3px 7px;font-size:11px}.content{max-width:1450px;margin:auto;padding:25px 28px 32px}.heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:19px}h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:-.8px;line-height:1.2}h2{font-size:15px;font-weight:650}small,.muted{color:var(--muted)}.heading p{margin-top:5px;color:var(--muted);font-size:13px}.status{color:var(--green);font-size:12px;white-space:nowrap;display:flex;align-items:center;gap:7px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green)}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;min-width:0}.metric{padding:16px 16px 11px;overflow:hidden}.metric-top{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.metric-top .ico{color:var(--accent);width:18px;height:18px}.number{font-size:36px;font-weight:680;letter-spacing:-1.6px;line-height:1.15;margin:9px 0 2px;font-variant-numeric:tabular-nums}.metric small{font-size:12px;white-space:nowrap}.spark{width:100%;height:42px;margin-top:8px;color:var(--accent)}.bar{height:4px;background:var(--line);border-radius:10px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--accent);border-radius:10px}.lower{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(250px,1fr);gap:14px;align-items:start}.chart,.info,.settings{padding:17px}.section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:15px}.section-head small{font-size:11px}.chartsvg{width:100%;height:230px;overflow:visible}.chartsvg text{fill:var(--muted);font-size:10px}.gridline{stroke:var(--line);stroke-dasharray:3 4}.legend{display:flex;gap:15px;justify-content:center;color:var(--muted);font-size:11px;margin-top:8px}.legend i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}.info dl{display:grid;grid-template-columns:1fr auto;gap:0;margin:0;font-size:12px}.info dt,.info dd{margin:0;padding:9px 0;border-top:1px solid var(--line)}.info dt{color:var(--muted)}.info dd{text-align:right;font-weight:500;overflow-wrap:anywhere;max-width:190px}.foot{color:var(--muted);font-size:11px;margin-top:15px;text-align:right}.settings{max-width:560px}.settings label{display:block;font-weight:550;margin:17px 0 7px}.settings input{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:11px 12px}.actions{display:flex;gap:9px;margin:20px 0}.action{padding:10px 15px;border-radius:8px;border:1px solid var(--line)}.action.primary{background:#386bca;color:white;border-color:#386bca}.action:disabled{opacity:.55;cursor:not-allowed}.note{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}.backdrop{display:none}[hidden]{display:none!important}.compact .shell{grid-template-columns:64px minmax(0,1fr)}.compact aside{padding:14px 8px}.compact aside .label,.compact aside .chev,.compact aside .version,.compact aside .brand .logo{display:none}.compact aside .brand{justify-content:center;padding:8px 0 23px}.compact aside .brand .toggle{margin:0}.compact aside .nav{justify-content:center;padding:12px 0}.compact aside .sub{padding:0}
+@media(max-width:1050px){.lower{grid-template-columns:1fr 1fr}.info dd{max-width:130px}.content{padding:20px}.topbar{padding:0 20px}.chartsvg{height:205px}}
+@media(max-width:760px){.shell,.compact .shell{display:block}.topbar{height:52px;padding:0 14px;position:sticky;top:0;background:var(--side);z-index:3}.mobile-menu{display:flex;align-items:center;gap:8px;padding:5px;color:var(--text);font-weight:650}.desktop-crumb{display:none}.topright{gap:9px}.content{padding:16px 12px 20px}.heading{margin-bottom:13px}h1{font-size:22px}.heading p{font-size:11px;margin-top:3px}.status{font-size:11px}.metrics{gap:7px;margin-bottom:9px}.metric{padding:10px 8px 9px;border-radius:10px}.metric-top{gap:4px;font-size:11px}.metric-top .ico{width:15px;height:15px}.number{font-size:29px;letter-spacing:-1px;margin:6px 0 3px}.metric small{font-size:10px}.spark{display:none}.bar{height:3px;margin-top:9px}.lower{grid-template-columns:1fr;gap:9px}.chart,.info,.settings{padding:12px}.section-head{margin-bottom:8px}h2{font-size:13px}.chartsvg{height:145px}.legend{margin-top:3px;gap:12px}.info dl{grid-template-columns:1fr auto 1fr auto;column-gap:7px;font-size:10px}.info dt,.info dd{padding:7px 0}.info dd{max-width:100px}.info .wide-dt{grid-column:1/2}.info .wide-dd{grid-column:2/5;max-width:none}.foot{margin-top:9px;font-size:10px;text-align:center}aside,.compact aside{position:fixed;inset:0 auto 0 0;width:min(252px,84vw);z-index:6;transform:translateX(-105%);transition:transform .16s ease;padding:15px 12px;box-shadow:none}.drawer-open aside{transform:translateX(0)}.drawer-open .backdrop{display:block;position:fixed;inset:0;z-index:5;background:#0008}.compact aside .label,.compact aside .chev,.compact aside .version,.compact aside .brand .logo{display:initial}.compact aside .brand{justify-content:initial;padding:8px 7px 23px}.compact aside .brand .logo{display:grid}.compact aside .brand .toggle{margin-left:auto}.compact aside .nav{justify-content:initial;padding:12px 10px}.compact aside .sub{padding-left:17px}.actions{flex-wrap:wrap}.actions .action{flex:1;white-space:nowrap}}
+@media(max-width:350px){.metric{padding:9px 6px}.number{font-size:25px}.metric small{font-size:9px}.info dl{font-size:9px;column-gap:5px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Unified compact layout, with an overlay navigation on every viewport. */
+.shell,.compact .shell{display:block}.topbar{height:56px;padding:0 20px;position:sticky;top:0;background:var(--side);z-index:3}.mobile-menu{display:flex;align-items:center;gap:12px;padding:5px 0;color:var(--text);font-weight:750;letter-spacing:.5px}.mobile-menu .ico{width:23px;height:23px}.desktop-crumb{display:none}.content{max-width:1000px;margin:auto;padding:20px 20px 24px}.heading{margin-bottom:14px}h1{font-size:24px}.heading p{font-size:12px}.metrics{gap:10px;margin-bottom:10px}.metric{padding:13px 15px 12px}.number{font-size:34px;margin:7px 0 3px}.spark{display:none}.bar{height:4px;margin-top:10px}.lower{grid-template-columns:1fr;gap:10px}.chart,.info,.settings{padding:14px}.section-head{margin-bottom:10px}.chartsvg{height:185px}.legend{margin-top:5px}.info dl{grid-template-columns:1fr auto 1fr auto;column-gap:18px;font-size:12px}.info dt,.info dd{padding:8px 0}.info dd{max-width:none}.info .wide-dt{grid-column:1/2}.info .wide-dd{grid-column:2/5}.foot{text-align:center;margin-top:10px}aside,.compact aside{position:fixed;inset:0 auto 0 0;width:min(252px,84vw);height:100dvh;z-index:6;transform:translateX(-105%);visibility:hidden;transition:transform .16s ease,visibility .16s;padding:15px 12px;box-shadow:none}.drawer-open aside{transform:translateX(0);visibility:visible}.drawer-open .backdrop{display:block;position:fixed;inset:0;z-index:5;background:#0008}.drawer-open{overflow:hidden}.brand .toggle{margin-left:auto}.settings{max-width:560px}.drawer-open aside .brand{padding-bottom:18px}
+@media(max-width:760px){.topbar{height:52px;padding:0 14px}.content{padding:16px 12px 20px}.heading{margin-bottom:13px}h1{font-size:22px}.heading p{font-size:11px}.metrics{gap:7px;margin-bottom:9px}.metric{padding:10px 8px 9px}.number{font-size:29px;margin:6px 0 3px}.bar{height:3px;margin-top:9px}.lower{gap:9px}.chart,.info,.settings{padding:12px}.section-head{margin-bottom:8px}.chartsvg{height:145px}.info dl{column-gap:7px;font-size:10px}.info dt,.info dd{padding:7px 0}.foot{margin-top:9px}}
+@media(max-width:350px){.metric{padding:9px 6px}.number{font-size:25px}.info dl{font-size:9px;column-gap:5px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.topbar,.mobile-menu{direction:ltr!important}.topbar{justify-content:space-between}.mobile-menu{margin-right:auto}.mobile-menu .ico{order:-1}.metric.hot .number{color:#f18a86}.status.offline{color:#f18a86}.status.offline .dot{background:#f18a86}.feedback{min-height:20px;margin-top:8px;color:var(--muted);overflow-wrap:anywhere}.settings{margin:auto}.action:disabled{opacity:.55;cursor:not-allowed}
+#access .actions{flex-wrap:wrap} #access input{direction:ltr} [hidden]{display:none!important} body.fa .heading,body.fa .settings,body.fa .info{direction:rtl;text-align:right} body.fa .settings input{direction:ltr;text-align:left} body.fa .settings label{text-align:right} body.fa .chartsvg{direction:ltr} body.fa .sidebar{direction:ltr} body.fa .nav .label{text-align:right} body.fa .metric .number{direction:ltr} #accessFeedback{overflow-wrap:anywhere}
+/* SERVERCORE ACCESS UX V2 */
+#access .settings{max-width:620px}
+#access .ssl-actions{margin:9px 0 16px}
+#access .ssl-actions .action{background:var(--side);color:var(--text);border-color:var(--line)}
+#access .settings input{font-variant-numeric:tabular-nums}
+#accessFeedback{display:none;min-height:0;margin-top:12px;padding:11px 13px;border:1px solid transparent;border-radius:9px;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+#accessFeedback.success{display:block;color:#9be2bd;background:rgba(38,155,100,.12);border-color:rgba(38,155,100,.34)}
+#accessFeedback.error{display:block;color:#ffaaa5;background:rgba(205,65,65,.11);border-color:rgba(205,65,65,.34)}
+#accessFeedback.info{display:block;color:var(--text);background:var(--active);border-color:var(--line)}
+/* SERVERCORE_ACCESS_DRAFT_TOAST_V1 */
+#accessFeedback{
+ position:fixed;top:76px;right:20px;z-index:9999;
+ width:min(420px,calc(100vw - 40px));
+ max-width:calc(100vw - 40px);margin:0;
+ box-shadow:0 12px 36px rgba(0,0,0,.2)
+}
+@media(max-width:760px){
+ #accessFeedback{top:64px;right:12px;width:calc(100vw - 24px)}
+}
+
+#access .note{line-height:1.65}
+@media(max-width:760px){#access .settings{max-width:none}#access .ssl-actions .action{width:100%}#access .actions .action{min-width:0}}
+
+/* SERVERCORE_ACCESS_TOAST_FORCE_V2 */
+#accessFeedback{
+ position:fixed!important;
+ top:76px!important;
+ right:20px!important;
+ bottom:auto!important;
+ left:auto!important;
+ z-index:10000!important;
+ width:min(420px,calc(100vw - 40px));
+ max-width:calc(100vw - 40px);
+ margin:0!important;
+ box-shadow:0 12px 36px rgba(0,0,0,.25);
+}
+@media(max-width:760px){
+ #accessFeedback{
+  top:64px!important;
+  right:12px!important;
+  width:calc(100vw - 24px)!important;
+ }
+}
+
+/* SERVERCORE_ACCESS_FEEDBACK_PANEL_V2 */
+#accessFeedback{
+ display:none;
+ position:fixed;
+ top:150px;
+ right:14px;
+ left:auto;
+ z-index:9999;
+ width:min(380px,calc(100vw - 28px));
+ min-height:58px;
+ margin:0;
+ padding:14px 16px;
+ border-radius:14px;
+ font-size:14px;
+ font-weight:700;
+ line-height:1.7;
+ box-shadow:0 18px 40px rgba(0,0,0,.38);
+ backdrop-filter:blur(6px);
+ -webkit-backdrop-filter:blur(6px);
+}
+#accessFeedback.success{
+ display:block;
+ color:#f3fff8;
+ background:rgba(20,120,68,.96);
+ border:1px solid rgba(129,255,184,.50);
+}
+#accessFeedback.error{
+ display:block;
+ color:#fff4f4;
+ background:rgba(160,35,35,.96);
+ border:1px solid rgba(255,170,170,.45);
+}
+#accessFeedback.info{
+ display:block;
+ color:#ffffff;
+ background:rgba(33,38,49,.97);
+ border:1px solid rgba(162,174,196,.35);
+}
+@media (max-width:760px){
+ #accessFeedback{
+  top:155px;
+  right:12px;
+  left:12px;
+  width:auto;
+  max-width:none;
+ }
+}
+
+</style>
+<style id="desktop-layout-v5">
+/* SERVERCORE_DESKTOP_MOBILE_LAYOUT_V5 */
+
+@media (min-width:761px) {
+
+.content {
+    max-width:1100px;
+    padding:24px 28px 32px;
+}
+
+.heading {
+    margin-bottom:16px;
+}
+
+.metrics {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:12px;
+    margin-bottom:12px;
+}
+
+.metric {
+    padding:16px;
+    border-radius:12px;
+    min-width:0;
+}
+
+.metric-top {
+    font-size:13px;
+    gap:7px;
+}
+
+.number {
+    font-size:clamp(38px,3vw,46px);
+    font-weight:680;
+    letter-spacing:-1.5px;
+    line-height:1.15;
+    font-variant-numeric:tabular-nums;
+}
+
+.metric small {
+    font-size:12px;
+}
+
+.spark {
+    display:none;
+}
+
+.lower {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:12px;
+    align-items:start;
+}
+
+.chart,
+.info {
+    width:100%;
+    padding:17px;
+}
+
+.chartsvg {
+    height:220px;
+}
+
+.section-head {
+    margin-bottom:12px;
+}
+
+.info dl {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;
+    column-gap:14px;
+    font-size:13px;
+}
+
+.info dt,
+.info dd {
+    padding:10px 0;
+}
+
+.info dd {
+    max-width:260px;
+}
+
+.info .wide-dt {
+    grid-column:1/2;
+}
+
+.info .wide-dd {
+    grid-column:2/5;
+    max-width:none;
+}
+
+.foot {
+    text-align:center;
+    margin-top:15px;
+}
+
+}
+</style>
+
+
+<style id="servercore-social-style">
+/* SERVERCORE_SOCIAL_LINKS_V1 */
+.social-links {
+display:grid;
+grid-template-columns:repeat(2,minmax(0,1fr));
+gap:7px;
+padding:9px 5px 12px;
+}
+.social-link {
+display:flex;
+align-items:center;
+justify-content:center;
+gap:7px;
+padding:10px 7px;
+border:1px solid var(--line);
+border-radius:8px;
+color:var(--muted);
+text-decoration:none;
+font-size:12px;
+white-space:nowrap;
+}
+.social-link:hover {
+background:var(--active);
+color:var(--blue);
+}
+.social-link svg {
+width:18px;
+height:18px;
+fill:currentColor;
+flex:none;
+}
+.compact aside .social-links {
+grid-template-columns:1fr;
+padding:8px 0;
+}
+.compact aside .social-link {
+justify-content:center;
+padding:11px 0;
+}
+</style>
+</head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="activity" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol><symbol id="menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></symbol><symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol><symbol id="gauge" viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0zM12 12l4-4M7 12h.01M12 6h.01M17 12h.01"/></symbol><symbol id="bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol><symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="send" viewBox="0 0 24 24">
+<circle cx="12" cy="12" r="9.5" fill="#92969E"/>
+<path transform="translate(2.88 2.88) scale(.76)"
+d="M21.5 5.1 18.3 19c-.24 1.03-.85 1.28-1.7.8l-4.7-3.46-2.27 2.18c-.25.25-.46.46-.93.46l.34-4.79 8.72-7.88c.38-.34-.09-.53-.58-.19L6.4 12.92l-4.67-1.46c-1.02-.32-1.04-1.02.22-1.51L20.28 3.1c.84-.31 1.58.21 1.22 1.99z"
+fill="#30333A"/>
+</symbol><symbol id="settings" viewBox="0 0 24 24">
+<path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.2 7.2 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.87 2h-3.84a.5.5 0 0 0-.49.42L9.18 4.96c-.59.23-1.14.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.63 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.05.3-.08.61-.08.94s.03.64.08.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.61.22l2.39-.96c.49.39 1.04.71 1.63.94l.36 2.54c.04.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.59-.23 1.14-.55 1.63-.94l2.39.96c.22.09.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+<circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+</symbol><symbol id="key" viewBox="0 0 24 24">
+<circle cx="12" cy="8" r="3.5" fill="none" stroke="#A0A3AA" stroke-width="1.7"/>
+<path d="M4.5 20c.5-3.6 3.1-5.5 7.5-5.5s7 1.9 7.5 5.5" fill="none" stroke="#A0A3AA" stroke-width="1.7" stroke-linecap="round"/>
+</symbol><symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol><symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></symbol><symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></symbol><symbol id="ram" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10v4m5-4v4m5-4v4M7 17v3m5-3v3m5-3v3"/></symbol><symbol id="disk" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 13h18m-14 3h.01m4 0h.01"/></symbol></defs></svg><div class="shell"><aside id="sidebar"><div class="brand"><span class="logo"><svg class="ico"><use href="#activity"/></svg></span><span class="label">ServerCore</span><button class="toggle" id="collapse" aria-label="Toggle sidebar"><svg class="ico"><use href="#menu"/></svg></button></div><nav><button class="nav active" data-page="overview"><svg class="ico"><use href="#gauge"/></svg><span class="label">Overview</span></button><button class="nav" id="notifications" aria-expanded="false" aria-controls="subnav"><svg class="ico"><use href="#bell"/></svg><span class="label">Notifications</span><svg class="ico chev"><use href="#chev"/></svg></button><div class="sub" id="subnav" hidden><button class="nav" data-page="telegram"><svg class="ico"><use href="#send"/></svg><span class="label">Telegram Bot</span></button></div>
+<button class="nav" id="panelSettings"
+ aria-expanded="false" aria-controls="settingsSub">
+ <svg class="ico"><use href="#settings"/></svg>
+ <span class="label">Panel Settings</span>
+ <svg class="ico chev"><use href="#chev"/></svg>
+</button>
+<div class="sub" id="settingsSub" hidden>
+ <button class="nav" data-page="password">
+ <svg class="ico"><use href="#key"/></svg>
+ <span class="label">Change Password</span>
+ </button>
+ <button class="nav" data-page="access">
+ <svg class="ico"><use href="#globe"/></svg>
+ <span class="label">Panel Access</span>
+ </button>
+</div>
+</nav><div class="aside-bottom"><button class="nav" id="language"><span class="label">فارسی / English</span></button><button class="nav" id="theme"><svg class="ico"><use href="#sun"/></svg><span class="label">Switch theme</span></button><button class="nav" id="logout"><span class="label">Sign out</span></button>
+<div class="social-links" data-servercore-social-links="v1">
+<a class="social-link" href="https://github.com/Amiri04NG/servercore"
+target="_blank" rel="noopener noreferrer"
+aria-label="ServerCore on GitHub">
+<svg viewBox="0 0 24 24"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.6-1.3-1.6-.7-.5.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.7 2.2 3.3 1.6.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.3.8 1 .8 2v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z"/></svg>
+<span class="label">GitHub</span></a>
+</div>
+<div class="version">ServerCore · v1.0.0</div></div></aside><button class="backdrop" id="backdrop" aria-label="Close navigation"></button><main class="main"><header class="topbar"><button class="mobile-menu" id="mobileMenu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false"><svg class="ico"><use href="#menu"/></svg>ServerCore</button><span class="desktop-crumb" id="crumb">Dashboard / Overview</span><div class="topright"><span class="demo">CONNECTING</span><button id="themeTop" aria-label="Switch theme"><svg class="ico"><use href="#sun"/></svg></button></div></header><div class="content"><section id="overview"><div class="heading"><div><h1>Overview</h1><p>Live server monitoring</p></div><span class="status"><i class="dot"></i>Connecting…</span></div><div class="metrics"><article class="card metric" style="--accent:#77a9ff"><div class="metric-top"><svg class="ico"><use href="#cpu"/></svg>CPU</div><div class="number">—</div><small>—</small><svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none"><path d="M0 36 L15 31 30 35 45 12 60 32 75 29 90 35 105 15 120 33 135 29 150 35 165 22 180 33 200 32 V44 H0Z" fill="currentColor" opacity=".1"/><path d="M0 36 L15 31 30 35 45 12 60 32 75 29 90 35 105 15 120 33 135 29 150 35 165 22 180 33 200 32" fill="none" stroke="currentColor" stroke-width="1.7" vector-effect="non-scaling-stroke"/></svg><div class="bar"><i style="width:0%"></i></div></article><article class="card metric" style="--accent:#b39af6"><div class="metric-top"><svg class="ico"><use href="#ram"/></svg>RAM</div><div class="number">—</div><small>—</small><svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none"><path d="M0 31 L20 29 40 31 60 26 80 28 100 24 120 28 140 26 160 27 180 24 200 26 V44 H0Z" fill="currentColor" opacity=".1"/><path d="M0 31 L20 29 40 31 60 26 80 28 100 24 120 28 140 26 160 27 180 24 200 26" fill="none" stroke="currentColor" stroke-width="1.7" vector-effect="non-scaling-stroke"/></svg><div class="bar"><i style="width:0%"></i></div></article><article class="card metric" style="--accent:#57cfa7"><div class="metric-top"><svg class="ico"><use href="#disk"/></svg>Disk</div><div class="number">—</div><small>—</small><svg class="spark" viewBox="0 0 200 44" preserveAspectRatio="none"><path d="M0 35 H55 V32 H105 V33 H160 V31 H200 V44 H0Z" fill="currentColor" opacity=".1"/><path d="M0 35 H55 V32 H105 V33 H160 V31 H200" fill="none" stroke="currentColor" stroke-width="1.7" vector-effect="non-scaling-stroke"/></svg><div class="bar"><i style="width:0%"></i></div></article></div><div class="lower"><article class="card chart"><div class="section-head"><h2>Resource usage</h2><small>Last 60 min</small></div><svg class="chartsvg" viewBox="0 0 340 172" preserveAspectRatio="none" role="img" aria-label="Live resource chart"><g class="gridline"><path d="M28 10H335M28 38H335M28 66H335M28 94H335M28 122H335M28 150H335"/></g><g><text x="0" y="13">100</text><text x="6" y="41">80</text><text x="6" y="69">60</text><text x="6" y="97">40</text><text x="6" y="125">20</text><text x="13" y="153">0</text><text x="28" y="168">-60m</text><text x="122" y="168">-40m</text><text x="220" y="168">-20m</text><text x="313" y="168">Now</text></g><path d="M28 38H335" stroke="#d5a052" stroke-dasharray="5 5" opacity=".75"/><text x="334" y="32" text-anchor="end" style="fill:#d5a052">80% alert</text><path d="" stroke="#77a9ff" fill="none" stroke-width="1.9" vector-effect="non-scaling-stroke"/><path d="" stroke="#b39af6" fill="none" stroke-width="1.7" vector-effect="non-scaling-stroke"/><path d="" stroke="#57cfa7" fill="none" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><div class="legend"><span><i style="background:#77a9ff"></i>CPU</span><span><i style="background:#b39af6"></i>RAM</span><span><i style="background:#57cfa7"></i>Disk</span></div></article><article class="card info"><div class="section-head"><h2>Server information</h2><small>Host</small></div><dl><dt class="wide-dt">Hostname</dt><dd class="wide-dd">—</dd><dt class="wide-dt">IP address</dt><dd class="wide-dd">—</dd><dt class="wide-dt">OS</dt><dd class="wide-dd">—</dd><dt>CPU</dt><dd>—</dd><dt>RAM</dt><dd>—</dd><dt>Disk</dt><dd>—</dd><dt>Free disk</dt><dd>—</dd><dt>Uptime</dt><dd>—</dd></dl></article></div><div class="foot">Connecting to server…</div></section><section id="telegram" hidden><div class="heading"><div><h1>Telegram Bot</h1><p>Notification settings</p></div></div><article class="card settings"><h2>Bot configuration</h2><label for="token">Bot Token</label><input id="token" type="password" placeholder="Enter bot token"><label for="uid">Telegram User ID</label><input id="uid" inputmode="numeric" placeholder="123456789"><div class="actions"><button id="save" class="action primary">Save settings</button><button id="test" class="action">Send test message</button></div><p id="feedback" class="feedback" role="status"></p><p class="note">Alerts at 80% CPU, RAM or disk usage. Start the bot in Telegram before testing.</p></article></section>
+<section id="password" hidden>
+ <div class="heading"><div>
+ <h1>Change Password</h1>
+ <p>Secure your panel access</p>
+ </div></div>
+ <article class="card settings">
+ <h2>Password settings</h2>
+
+ <label for="currentPassword">Current password</label>
+ <input id="currentPassword" type="password"
+ autocomplete="current-password">
+
+ <label for="newPassword">New password</label>
+ <input id="newPassword" type="password"
+ maxlength="15" autocomplete="new-password">
+
+ <label for="confirmPassword">Confirm password</label>
+ <input id="confirmPassword" type="password"
+ maxlength="15" autocomplete="new-password">
+
+ <div class="actions">
+ <button class="action primary" id="changePassword">
+ Save password
+ </button>
+ </div>
+ <p id="passwordFeedback" class="feedback" role="status"></p>
+ <p class="note">Exactly 15 characters. Include uppercase,
+ lowercase, numbers and special symbols.</p>
+ </article>
+</section>
+
+<section id="access" hidden>
+ <div class="heading"><div>
+  <h1>Panel Access</h1>
+  <p>Connection and security information</p>
+ </div></div>
+ <article class="card settings">
+  <h2>Access information</h2>
+
+  <label for="accessDomain">Domain or public IPv4</label>
+  <input id="accessDomain" inputmode="url" autocomplete="off" spellcheck="false">
+  <div class="actions ssl-actions">
+   <button class="action" id="renewSSL">Issue / renew SSL for this host</button>
+  </div>
+
+  <label for="accessPort">Panel port</label>
+  <input id="accessPort" inputmode="numeric" autocomplete="off">
+
+  <label for="accessPath">Security path</label>
+  <input id="accessPath" autocomplete="off" spellcheck="false" minlength="32" maxlength="32">
+
+  <div class="actions">
+   <button class="action" id="randomAccess">Generate security path</button>
+   <button class="action" id="randomPort">Generate port</button>
+  </div>
+
+  <label for="accessURL">Panel URL</label>
+  <input id="accessURL" readonly>
+
+  <div class="actions">
+   <button class="action" id="copyAccess">Copy panel URL</button>
+
+  </div>
+
+  <label for="accessPassword">Current password</label>
+  <input id="accessPassword" type="password" autocomplete="current-password">
+
+  <div class="actions">
+   <button class="action primary" id="applyAccess">Apply changes</button>
+   <button class="action" id="confirmAccess" hidden>Confirm new access</button>
+   <button class="action" id="rollbackAccess" hidden>Roll back</button>
+  </div>
+
+  <p class="note" id="accessNote">A valid SSL certificate is required when changing the domain or public IP. Port and security path changes do not require a new certificate. Nothing changes on the server until you press Apply changes.</p>
+  <p id="accessFeedback" class="feedback" role="status" aria-live="polite"></p>
+ </article>
+</section>
+</div></main></div><script>
+const body=document.body, mobile=matchMedia('(max-width:760px)'), notif=document.querySelector('#notifications'), sub=document.querySelector('#subnav'), menu=document.querySelector('#mobileMenu');function drawer(open){body.classList.toggle('drawer-open',open);menu.setAttribute('aria-expanded',String(open));if(!open&&document.querySelector('#sidebar').contains(document.activeElement))menu.focus()}function setPage(name){for(const id of ['overview','telegram','password','access'])document.getElementById(id).hidden=id!==name;document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===name);if(b.dataset.page===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});document.querySelector('#crumb').textContent='Dashboard / '+({overview:'Overview',telegram:'Telegram Bot',password:'Change Password',access:'Panel Access'}[name]);drawer(false)}document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>setPage(b.dataset.page));notif.onclick=()=>{const open=notif.getAttribute('aria-expanded')!=='true';notif.setAttribute('aria-expanded',String(open));sub.hidden=!open};menu.onclick=()=>drawer(!body.classList.contains('drawer-open'));document.querySelector('#backdrop').onclick=()=>drawer(false);document.querySelector('#collapse').onclick=()=>drawer(false);for(const id of ['theme','themeTop'])document.getElementById(id).onclick=()=>body.classList.toggle('light');document.addEventListener('keydown',e=>{if(e.key==='Escape')drawer(false)});mobile.addEventListener('change',()=>drawer(false));setPage('overview');
+
+const q=s=>document.querySelector(s), cards=[...document.querySelectorAll('.metric')], paths=[...document.querySelectorAll('.chartsvg path[vector-effect]')];
+let busy=false;
+const fmt=n=>Number(n).toFixed(1)+' GiB';
+async function api(url,data){const options={cache:'no-store',headers:{'X-ServerCore':'1'}};if(data!==undefined){options.method='POST';options.headers['Content-Type']='application/json';options.body=JSON.stringify(data)}const r=await fetch(url,options);if(r.status===401){if(url!=='api/access-job')location.reload();throw Error('Login required')}const v=await r.json();if(!r.ok)throw Error(v.error||'Request failed');return v}
+async function update(){if(busy)return;busy=true;try{const d=await api('api/status');const vals=[d.cpu,d.ram,d.disk];const labels=[d.cores+' vCPU',fmt(d.ram_used)+' / '+fmt(d.ram_total),fmt(d.disk_used)+' / '+fmt(d.disk_total)];cards.forEach((c,i)=>{c.querySelector('.number').textContent=vals[i].toFixed(1)+'%';c.querySelector('small').textContent=labels[i];c.querySelector('.bar i').style.width=vals[i]+'%';c.classList.toggle('hot',vals[i]>=80)});const info=[d.hostname,d.ip,d.os,d.cores+' vCPU',fmt(d.ram_total),fmt(d.disk_total),fmt(d.disk_free),Math.floor(d.uptime/86400)+'d '+Math.floor(d.uptime%86400/3600)+'h '+Math.floor(d.uptime%3600/60)+'m'];document.querySelectorAll('.info dd').forEach((el,i)=>el.textContent=info[i]);const keys=['cpu','ram','disk'];
+
+const points = d.history.filter(v =>
+    Number.isFinite(v.t) &&
+    v.t <= d.t &&
+    v.t >= d.t - 3600
+).sort((a,b) => a.t-b.t);
+
+const first = points.length ? points[0].t : d.t;
+const windowS = Math.max(5, d.t-first);
+
+function timeLabel(seconds){
+    const sec = Math.round(seconds);
+    if(sec < 60) return sec+'s';
+    const min = Math.floor(sec/60);
+    return min+'m'+(sec%60?' '+sec%60+'s':'');
+}
+
+q('.chart .section-head small').textContent =
+    'Last '+timeLabel(windowS);
+
+const ticks = [
+    ...document.querySelectorAll('.chartsvg text')
+].slice(6,10);
+
+ticks.forEach((el,i)=>{
+    el.setAttribute('x',28+307*i/3);
+    el.setAttribute('text-anchor',
+        i===0?'start':i===3?'end':'middle');
+    el.textContent = i===3
+        ? 'Now'
+        : '-'+timeLabel(windowS*(3-i)/3);
+});
+
+const svg = q('.chartsvg');
+
+svg.querySelectorAll('.live-endpoint, .cpu-fill')
+    .forEach(el => el.remove());
+
+paths.forEach((path,i)=>{
+    const coords = points
+        .filter(v => Number.isFinite(v[keys[i]]))
+        .map(v => ({
+            x:28+307*Math.max(0,Math.min(1,
+                (v.t-d.t+windowS)/windowS)),
+            y:150-1.4*Math.max(0,Math.min(100,v[keys[i]])),
+            t:v.t
+        }));
+
+    if(!coords.length){
+        path.setAttribute('d','');
+        return;
+    }
+
+    let commands = '';
+    let segments = [];
+    let segment = [];
+
+    coords.forEach((b,j)=>{
+        const a = coords[j-1];
+
+        if(!a || b.t-a.t>20){
+            if(segment.length) segments.push(segment);
+            segment = [b];
+            commands += ' M'+b.x+' '+b.y;
+            return;
+        }
+
+        const dx = (b.x-a.x)/3;
+
+        commands += ' C'+
+            (a.x+dx)+' '+a.y+' '+
+            (b.x-dx)+' '+b.y+' '+
+            b.x+' '+b.y;
+
+        segment.push(b);
+    });
+
+    if(segment.length) segments.push(segment);
+
+    path.setAttribute('d',commands);
+    path.setAttribute('stroke-linecap','round');
+    path.setAttribute('stroke-linejoin','round');
+    path.setAttribute('stroke-width',i===0?'2.2':'1.8');
+
+    const color = getComputedStyle(path).stroke;
+    const ns = 'http://www.w3.org/2000/svg';
+
+    if(i===0){
+        segments.forEach(seg=>{
+            if(seg.length<2)return;
+
+            let area='M'+seg[0].x+' '+seg[0].y;
+
+            for(let j=1;j<seg.length;j++){
+                const a=seg[j-1], b=seg[j];
+                const dx=(b.x-a.x)/3;
+
+                area+=' C'+
+                    (a.x+dx)+' '+a.y+' '+
+                    (b.x-dx)+' '+b.y+' '+
+                    b.x+' '+b.y;
+            }
+
+            area+=' L'+seg[seg.length-1].x+' 150';
+            area+=' L'+seg[0].x+' 150 Z';
+
+            const fill=document.createElementNS(ns,'path');
+            fill.setAttribute('class','cpu-fill');
+            fill.setAttribute('d',area);
+            fill.setAttribute('fill',color);
+            fill.setAttribute('fill-opacity','0.07');
+            fill.setAttribute('stroke','none');
+            fill.setAttribute('pointer-events','none');
+
+            path.parentNode.insertBefore(fill,path);
+        });
+    }
+
+    const last=coords[coords.length-1];
+    const dot=document.createElementNS(ns,'circle');
+
+    dot.setAttribute('class','live-endpoint');
+    dot.setAttribute('cx',last.x);
+    dot.setAttribute('cy',last.y);
+    dot.setAttribute('r','2.7');
+    dot.setAttribute('fill',color);
+    dot.setAttribute('stroke','none');
+    dot.setAttribute('pointer-events','none');
+
+    svg.appendChild(dot);
+});
+q('.status').classList.remove('offline');q('.status').innerHTML='<i class="dot"></i>Live';q('.demo').textContent='LIVE';q('.foot').textContent='Updated '+new Date(d.t*1000).toLocaleTimeString()+' · every 5 seconds'}catch(e){q('.status').classList.add('offline');q('.status').innerHTML='<i class="dot"></i>Disconnected';q('.demo').textContent='OFFLINE';q('.foot').textContent='Connection lost · last values may be stale'}finally{busy=false}}
+async function loadConfig(){try{const d=await api('api/config');q('#uid').value=d.uid||'';q('#token').placeholder=d.configured?'Saved token · leave blank to keep':'Enter bot token'}catch(e){q('#feedback').textContent=e.message}}
+async function action(test){const a=q('#save'),b=q('#test');a.disabled=b.disabled=true;try{if(test){await api('api/test',{});q('#feedback').textContent='Test message sent to saved user ID.'}else{await api('api/config',{token:q('#token').value.trim(),uid:q('#uid').value.trim()});q('#token').value='';await loadConfig();q('#feedback').textContent='Settings saved.'}}catch(e){q('#feedback').textContent=e.message}finally{a.disabled=b.disabled=false}}
+q('#save').onclick=()=>action(false);q('#test').onclick=()=>action(true);q('#logout').onclick=async()=>{try{await api('api/logout',{});location.reload()}catch(e){alert(e.message)}};let lastTouch=0;function touch(){if(document.hidden||Date.now()-lastTouch<60000)return;lastTouch=Date.now();api('api/touch',{}).catch(()=>{})}for(const event of ['pointerdown','keydown','scroll'])document.addEventListener(event,touch,{passive:true});loadConfig();update();setInterval(update,5000);
+
+q('#panelSettings').onclick=()=>{
+ const b=q('#panelSettings');
+ const open=b.getAttribute('aria-expanded')!=='true';
+ b.setAttribute('aria-expanded',String(open));
+ q('#settingsSub').hidden=!open;
+};
+
+let accessBusy=false, accessIssuedDomains=[], accessLoaded=false;
+// Discard legacy unsaved drafts. On a full reload the backend's active settings
+// are authoritative; edits remain local until Apply changes is pressed.
+try{localStorage.removeItem('servercore.access.draft.v1')}catch(e){}
+
+let accessFeedbackTimer=null;
+function setAccessFeedback(kind,message){
+ const el=q('#accessFeedback');
+ if(accessFeedbackTimer){
+  clearTimeout(accessFeedbackTimer);
+  accessFeedbackTimer=null;
+ }
+ if(!kind||!message){
+  el.className='feedback';
+  el.textContent='';
+  el.style.display='none';
+  return;
+ }
+ el.className='feedback '+kind;
+ el.textContent=message;
+ el.style.display='block';
+ if(kind!=='info'){
+  accessFeedbackTimer=setTimeout(()=>{
+   el.className='feedback';
+   el.textContent='';
+   el.style.display='none';
+  },4500);
+ }
+}
+function validHost(value){
+ const domain=/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(value);
+ const ipv4=/^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(value);
+ return domain||ipv4;
+}
+function updateAccessPreview(){
+ const domain=q('#accessDomain').value.trim().toLowerCase();
+ const port=Number(q('#accessPort').value);
+ const path=q('#accessPath').value.trim();
+ const draftURL=(domain&&Number.isInteger(port)&&port>0&&path)
+  ?'https://'+domain+':'+port+'/'+path+'/'
+  :'';
+ q('#accessURL').value=draftURL;
+ const domainValid=validHost(domain);
+ const pathDigits=(path.match(/[0-9]/g)||[]).length;
+ const pathValid=/^[A-Za-z0-9]{32}$/.test(path);
+ const portValid=Number.isInteger(port)&&port>=20000&&port<=59999;
+ q('#renewSSL').disabled=accessBusy||!domainValid;
+ q('#applyAccess').disabled=accessBusy||!domainValid||!portValid||!pathValid||!accessIssuedDomains.includes(domain);
+}
+async function loadAccess(force=false){
+ if(accessLoaded&&!force)return null;
+ try{
+  const d=await api('api/panel-access');
+  q('#confirmAccess').hidden=!d.pending;
+  q('#rollbackAccess').hidden=!d.pending;
+  q('#accessDomain').value=d.domain;
+  q('#accessPort').value=String(d.port);
+  q('#accessPath').value=d.path;
+  accessIssuedDomains=Array.isArray(d.issued)?d.issued.filter(x=>typeof x==='string'):[];
+  if(d.ssl==='Valid (certificate date)'&&!accessIssuedDomains.includes(d.domain))accessIssuedDomains.push(d.domain);
+  accessLoaded=true;
+  updateAccessPreview();
+  setAccessFeedback('', '');
+  return d;
+ }catch(e){
+  setAccessFeedback('error',e.message);
+  return null;
+ }
+}
+document.querySelector('[data-page="access"]').addEventListener('click',()=>loadAccess());
+
+function markAccessDraftEdited(){
+ updateAccessPreview();
+}
+for(const id of ['accessDomain','accessPort','accessPath']){
+ const el=q('#'+id);
+ el.addEventListener('input',markAccessDraftEdited);
+ el.addEventListener('change',markAccessDraftEdited);
+}
+q('#copyAccess').onclick=async()=>{
+ try{
+  await navigator.clipboard.writeText(q('#accessURL').value);
+  setAccessFeedback('success',uiLang()?'آدرس پنل کپی شد.':'Panel URL copied.');
+ }catch(e){
+  q('#accessURL').select();
+  setAccessFeedback('info',uiLang()?'آدرس انتخاب شد؛ آن را کپی کنید.':'URL selected; copy it manually.');
+ }
+};
+
+q('#changePassword').onclick=async()=>{
+ const b=q('#changePassword');
+ const old=q('#currentPassword').value;
+ const pass=q('#newPassword').value;
+ const feedback=q('#passwordFeedback');
+
+ if(pass!==q('#confirmPassword').value){
+  feedback.textContent='Passwords do not match.';
+  return;
+ }
+
+ b.disabled=true;
+
+ try{
+  await api('api/change-password',{
+   current:old,password:pass
+  });
+  location.reload();
+ }catch(e){
+  feedback.textContent=e.message;
+ }finally{
+  b.disabled=false;
+ }
+};
+const uiLang=()=>localStorage.getItem('sc-lang')==='fa';
+const words={'Overview':'نمای کلی','Notifications':'اعلان‌ها','Telegram Bot':'ربات تلگرام','Panel Settings':'تنظیمات پنل','Change Password':'تغییر رمز عبور','Panel Access':'اطلاعات ورود به پنل','Switch theme':'تغییر پوسته','Sign out':'خروج','Live server monitoring':'مانیتورینگ زنده سرور','Resource usage':'مصرف منابع','Server information':'اطلاعات سرور','Host':'میزبان','Hostname':'نام میزبان','IP address':'آدرس IP','OS':'سیستم‌عامل','Free disk':'فضای آزاد','Uptime':'زمان روشن بودن','Disk':'دیسک','Notification settings':'تنظیمات اعلان‌ها','Bot configuration':'تنظیم ربات','Bot Token':'توکن ربات','Telegram User ID':'آیدی عددی تلگرام','Save settings':'ذخیره تنظیمات','Send test message':'ارسال پیام آزمایشی','Secure your panel access':'امنیت ورود به پنل','Password settings':'تنظیم رمز عبور','Current password':'رمز فعلی','New password':'رمز جدید','Confirm password':'تکرار رمز جدید','Save password':'ذخیره رمز','Connection and security information':'اطلاعات اتصال و امنیت','Access information':'اطلاعات دسترسی','Domain':'دامنه','Domain or public IPv4':'دامنه یا IP عمومی','Panel port':'پورت پنل','Security path':'مسیر امنیتی (۳۲ کاراکتر تصادفی)','SSL status':'وضعیت SSL','Certificate expiry':'انقضای گواهی','Panel URL':'آدرس پنل','Copy panel URL':'کپی آدرس پنل','Generate security path':'تولید مسیر امنیتی تصادفی ۳۲ کاراکتری','Generate port':'تولید پورت تصادفی','Apply changes':'اعمال تغییرات','Issue / renew SSL':'دریافت / تمدید SSL','Issue / renew SSL for this host':'دریافت SSL برای این دامنه','A valid SSL certificate is required when changing the domain or public IP. Port and security path changes do not require a new certificate. Nothing changes on the server until you press Apply changes.':'هنگام تغییر دامنه یا IP عمومی به گواهی SSL معتبر نیاز دارید. برای تغییر پورت یا مسیر امنیتی، دریافت مجدد SSL لازم نیست. هیچ تغییری روی سرور اعمال نمی‌شود تا زمانی که «اعمال تغییرات» را بزنید.','Confirm new access':'تأیید آدرس جدید','Roll back':'بازگشت به آدرس قبلی','Settings saved.':'تنظیمات ذخیره شد.','Test message sent to saved user ID.':'پیام آزمایشی به آیدی ذخیره‌شده ارسال شد.','Passwords do not match.':'رمزها یکسان نیستند.','Incorrect current password':'رمز فعلی اشتباه است.','Panel URL copied.':'آدرس پنل کپی شد.','Live':'زنده','Disconnected':'قطع اتصال','LIVE':'زنده','OFFLINE':'قطع','CONNECTING':'در حال اتصال','Set DNS first. After changing access, sign in at the new URL and confirm within 5 minutes or the previous address will return.':'ابتدا DNS را تنظیم کنید. پس از تغییر، با آدرس جدید وارد شوید و ظرف ۵ دقیقه تأیید کنید؛ در غیر این صورت آدرس قبلی برمی‌گردد.','Exactly 15 characters. Include uppercase, lowercase, numbers and special symbols.':'دقیقاً ۱۵ کاراکتر شامل حروف بزرگ و کوچک، عدد و نماد خاص.','Alerts at 80% CPU, RAM or disk usage. Start the bot in Telegram before testing.':'هشدار در ۸۰٪ مصرف منابع. قبل از تست ربات را در تلگرام استارت کنید.'};
+const reverse=Object.fromEntries(Object.entries(words).map(([a,b])=>[b,a]));
+function translateUI(){document.documentElement.lang=uiLang()?'fa':'en';document.body.classList.toggle('fa',uiLang());let w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);while(w.nextNode()){const n=w.currentNode;if(n.parentElement.closest('script,style,svg'))continue;const t=n.nodeValue.trim(),v=(uiLang()?words:reverse)[t];if(v)n.nodeValue=n.nodeValue.replace(t,v); else if(uiLang()&&t.startsWith('Last '))n.nodeValue=n.nodeValue.replace('Last ','آخرین '); else if(!uiLang()&&t.startsWith('آخرین '))n.nodeValue=n.nodeValue.replace('آخرین ','Last '); else if(uiLang()&&t.startsWith('Updated '))n.nodeValue=n.nodeValue.replace('Updated ','به‌روزرسانی ').replace('every 5 seconds','هر ۵ ثانیه'); else if(!uiLang()&&t.startsWith('به‌روزرسانی '))n.nodeValue=n.nodeValue.replace('به‌روزرسانی ','Updated ').replace('هر ۵ ثانیه','every 5 seconds');} const crumb=q('#crumb'); if(crumb){const t=crumb.textContent;if(uiLang()&&t.startsWith('Dashboard / ')){const name=t.slice(12);crumb.textContent='داشبورد / '+(words[name]||name)}else if(!uiLang()&&t.startsWith('داشبورد / ')){const name=t.slice('داشبورد / '.length);crumb.textContent='Dashboard / '+(reverse[name]||name)}}}
+q('#language').onclick=()=>{localStorage.setItem('sc-lang',uiLang()?'en':'fa');translateUI()};translateUI();
+const uiObserver=new MutationObserver(()=>{uiObserver.disconnect();translateUI();uiObserver.observe(document.body,{childList:true,subtree:true,characterData:true})});uiObserver.observe(document.body,{childList:true,subtree:true,characterData:true});
+function randomIndex(n){const v=new Uint32Array(1),lim=4294967296-4294967296%n;do{crypto.getRandomValues(v)}while(v[0]>=lim);return v[0]%n}
+function pick(s){return s[randomIndex(s.length)]}
+q('#randomAccess').onclick=()=>{const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';q('#accessPath').value=Array.from({length:32},()=>pick(alphabet)).join('');markAccessDraftEdited();};
+q('#randomPort').onclick=()=>{q('#accessPort').value=20000+randomIndex(40000);markAccessDraftEdited();};
+async function manageAccess(op){
+ if(accessBusy)return;
+ const pw=q('#accessPassword').value;
+ const conf={
+  domain:q('#accessDomain').value.trim().toLowerCase(),
+  port:Number(q('#accessPort').value),
+  path:q('#accessPath').value.trim()
+ };
+ const validDomain=validHost(conf.domain);
+ const validPath=/^[A-Za-z0-9]{32}$/.test(conf.path);
+ if(!pw&&op!=='issue'){setAccessFeedback('error',uiLang()?'رمز فعلی را وارد کنید.':'Enter the current password.');return}
+ if((op==='issue'||op==='apply')&&!validDomain){setAccessFeedback('error',uiLang()?'دامنه معتبر نیست.':'Enter a valid domain.');return}
+ if(op==='apply'&&(!Number.isInteger(conf.port)||conf.port<20000||conf.port>59999||!validPath)){
+  setAccessFeedback('error',uiLang()?'پورت یا مسیر امنیتی معتبر نیست. مسیر باید دقیقاً ۳۲ حرف و عدد داشته باشد.':'Invalid port or security path. The path must contain exactly 32 letters and numbers.');return;
+ }
+ if(op==='apply'&&!accessIssuedDomains.includes(conf.domain)){
+  setAccessFeedback('error',uiLang()?'برای این دامنه گواهی SSL معتبر ندارید؛ ابتدا SSL بگیرید.':'No valid SSL certificate is registered for this domain. Issue SSL first.');return;
+ }
+ let handoffUrl=null;
+ accessBusy=true;
+ updateAccessPreview();
+ for(const id of ['accessDomain','accessPort','accessPath','randomAccess','randomPort','copyAccess','applyAccess','renewSSL','confirmAccess','rollbackAccess'])q('#'+id).disabled=true;
+ try{
+  const started=await api('api/manage-access',{op,current:pw,config:conf});
+  if(op==='apply'){
+   const target='https://'+conf.domain+':'+conf.port+'/'+conf.path+'/';
+   handoffUrl=started.handoff_url;
+   if(typeof handoffUrl!=='string'||!handoffUrl.startsWith(target+'?handoff='))throw Error('Secure session transfer was not prepared. No access settings were changed.');
+  }
+  if(op!=='issue')q('#accessPassword').value='';
+  setAccessFeedback('info',op==='issue'
+   ?(uiLang()?'در حال دریافت گواهی SSL برای دامنه...':'Issuing SSL certificate for this domain…')
+   :(uiLang()?'در حال اعمال تنظیمات...':'Applying settings…'));
+  let missed=0;
+  for(let i=0;i<220;i++){
+   await new Promise(r=>setTimeout(r,1000));
+   let result;
+   try{
+    result=await api('api/access-job');
+    missed=0;
+   }catch(e){
+    missed++;
+    if(op==='apply'&&handoffUrl&&missed>=2){
+     setAccessFeedback('info',uiLang()?'در حال انتقال امن به آدرس جدید...':'Securely opening the new panel address…');
+     location.replace(handoffUrl);
+     return;
+    }
+    if(op!=='apply'||missed>=3)throw e;
+    continue;
+   }
+   if(result.state==='error')throw Error(result.error||'Operation failed.');
+   if(result.state!=='done')continue;
+   if(op==='issue'){
+    if(!accessIssuedDomains.includes(conf.domain))accessIssuedDomains.push(conf.domain);
+    updateAccessPreview();
+    const expiryText=result.expiry?(' · '+result.expiry):'';
+    setAccessFeedback('success',uiLang()
+     ?('گواهی SSL برای '+conf.domain+' معتبر است'+(expiryText?' · اعتبار تا '+result.expiry:'')+'؛ حالا «اعمال تغییرات» را بزنید.')
+     :('SSL certificate for '+conf.domain+' is valid'+expiryText+'. Now click Apply changes.'));
+    return;
+   }
+   if(op==='apply'&&result.pending&&handoffUrl){
+    setAccessFeedback('success',uiLang()?'تنظیمات اعمال شد؛ انتقال به آدرس جدید...':'Settings applied. Moving to the new panel address…');
+    location.replace(handoffUrl);
+    return;
+   }
+   if(op==='rollback'&&result.url){
+    location.replace(result.url);
+    return;
+   }
+   await loadAccess(true);
+   setAccessFeedback('success',uiLang()?'عملیات با موفقیت انجام شد.':'Operation completed successfully.');
+   return;
+  }
+  throw Error(uiLang()?'مهلت عملیات تمام شد؛ اتصال را بررسی و دوباره تلاش کنید.':'Operation timed out. Check the connection and try again.');
+ }catch(e){
+  setAccessFeedback('error',e.message);
+ }finally{
+  accessBusy=false;
+  for(const id of ['accessDomain','accessPort','accessPath','randomAccess','randomPort','copyAccess'])q('#'+id).disabled=false;
+  updateAccessPreview();
+  for(const id of ['confirmAccess','rollbackAccess'])q('#'+id).disabled=false;
+ }
+}
+for(const [id,op] of [['applyAccess','apply'],['renewSSL','issue'],['confirmAccess','confirm'],['rollbackAccess','rollback']]){
+ q('#'+id).onclick=()=>manageAccess(op);
+}
+
+
+if(location.hash==='#access-success'){
+ setPage('access');
+ loadAccess(true).then(d=>{
+  if(!d)return;
+  if(d.pending) setAccessFeedback('info',uiLang()?'آدرس جدید باز شد؛ در صورت نمایش دکمه تأیید، آن را بزنید.':'New address opened; use Confirm if it is still shown.');
+  else setAccessFeedback('success',uiLang()?'آدرس جدید با موفقیت فعال شد و نشست ورود منتقل شد.':'New panel address is active and your session was transferred securely.');
+  history.replaceState(null,'',location.pathname);
+ });
+}else if(location.hash==='#access'){setPage('access');loadAccess(true);}
+</script></body></html>

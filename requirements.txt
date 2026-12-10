@@ -1,0 +1,2 @@
+# ServerCore uses only the Python standard library.
+# System packages (Apache, Certbot, Git and systemd) are installed by install.sh.
