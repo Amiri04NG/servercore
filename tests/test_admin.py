@@ -66,12 +66,10 @@ class PanelVirtualHostTests(unittest.TestCase):
             "path": "A" * 32,
         }
 
-        with (
-            patch.object(admin, "atomic", side_effect=lambda *args: events.append("write")),
-            patch.object(admin, "enable_panel_site", side_effect=lambda: events.append("enable")),
-            patch.object(admin, "reload_apache", side_effect=lambda: events.append("reload")),
-            patch.object(admin, "check", side_effect=lambda cfg: events.append("check")),
-        ):
+        with patch.object(admin, "atomic", side_effect=lambda *args: events.append("write")), \
+             patch.object(admin, "enable_panel_site", side_effect=lambda: events.append("enable")), \
+             patch.object(admin, "reload_apache", side_effect=lambda: events.append("reload")), \
+             patch.object(admin, "check", side_effect=lambda cfg: events.append("check")):
             admin.apply_config(config)
 
         self.assertEqual(events, ["write", "enable", "reload", "check"])
@@ -85,14 +83,11 @@ class HttpsDiagnosticTests(unittest.TestCase):
             "path": "A" * 32,
         }
 
-        with (
-            patch.object(
-                admin.socket,
-                "create_connection",
-                side_effect=ConnectionRefusedError("connection refused"),
-            ),
-            patch.object(admin.time, "sleep") as sleep,
-        ):
+        with patch.object(
+            admin.socket,
+            "create_connection",
+            side_effect=ConnectionRefusedError("connection refused"),
+        ), patch.object(admin.time, "sleep") as sleep:
             with self.assertRaisesRegex(
                 ValueError,
                 r"root access guard: ConnectionRefusedError: connection refused",
