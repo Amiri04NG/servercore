@@ -1,3 +1,5 @@
+<!-- Release staging notice: Do not run the installer until the complete source release is committed to main. -->
+
 # ServerCore
 
 ServerCore is a lightweight Linux server monitoring panel with a bilingual English/Persian interface, Telegram alerts, password-protected access, configurable HTTPS address, and automatic TLS renewal.
