@@ -44,6 +44,10 @@ LOCK_FILE = Path("/run/lock/servercore-admin.lock")
 APACHECTL = shutil.which("apache2ctl") or "/usr/sbin/apache2ctl"
 A2ENSITE = shutil.which("a2ensite") or "/usr/sbin/a2ensite"
 A2DISSITE = shutil.which("a2dissite") or "/usr/sbin/a2dissite"
+SITES_ENABLED = Path(os.environ.get(
+    "SERVERCORE_APACHE_SITES_ENABLED",
+    "/etc/apache2/sites-enabled",
+))
 SYSTEMCTL = shutil.which("systemctl") or "/usr/bin/systemctl"
 OPENSSL = shutil.which("openssl") or "/usr/bin/openssl"
 CERTBOT = shutil.which("certbot") or "/snap/bin/certbot"
@@ -302,29 +306,52 @@ def check(config):
     class Local(http.client.HTTPSConnection):
         def connect(self):
             sock = socket.create_connection(("127.0.0.1", self.port), timeout=4)
-            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+            try:
+                self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
+            except Exception:
+                sock.close()
+                raise
 
-    for _ in range(5):
-        try:
-            for path, expected in [
-                ("/", 403),
-                ("/" + config["path"] + "/", 200),
-                ("/" + config["path"] + "/api/status", 401),
-            ]:
+    checks = [
+        ("root access guard", "/", 403),
+        ("panel login page", "/" + config["path"] + "/", 200),
+        ("unauthenticated status endpoint", "/" + config["path"] + "/api/status", 401),
+    ]
+    last_failure = "No HTTPS response was received"
+
+    for attempt in range(5):
+        for label, request_path, expected in checks:
+            conn = None
+            try:
                 conn = Local(
                     config["domain"], config["port"], timeout=5,
                     context=ssl.create_default_context(),
                 )
-                conn.request("GET", path)
+                conn.request("GET", request_path)
                 response = conn.getresponse()
+                status = response.status
                 response.read()
-                conn.close()
-                if response.status != expected:
-                    raise ValueError("HTTPS test failed")
+                if status != expected:
+                    raise ValueError("HTTP " + str(status) + "; expected " + str(expected))
+            except (OSError, http.client.HTTPException, ValueError) as error:
+                detail = str(error).strip() or type(error).__name__
+                last_failure = (
+                    label + ": " + type(error).__name__ + ": " + detail[:240]
+                )
+                break
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except OSError:
+                        pass
+        else:
             return
-        except (OSError, ValueError):
+
+        if attempt < 4:
             time.sleep(2)
-    raise ValueError("Local HTTPS verification failed")
+
+    raise ValueError("Local HTTPS verification failed: " + last_failure)
 
 
 def acme(data, domain):
@@ -453,8 +480,24 @@ def known_cert_domains(data, current_domain):
     return sorted(result)
 
 
+def enable_panel_site():
+    """Enable the panel VirtualHost once, without replacing an unexpected entry."""
+    enabled = SITES_ENABLED / CONF.name
+    if enabled.is_symlink():
+        if enabled.resolve() != CONF.resolve():
+            raise RuntimeError("Apache panel site is enabled from an unexpected configuration file")
+        return
+    if enabled.exists():
+        raise RuntimeError("Apache panel site entry exists but is not a symlink")
+
+    run(A2ENSITE, CONF.name)
+    if not enabled.is_symlink() or enabled.resolve() != CONF.resolve():
+        raise RuntimeError("Apache did not enable the ServerCore panel virtual host")
+
+
 def apply_config(config):
     atomic(CONF, render(config))
+    enable_panel_site()
     reload_apache()
     check(config)
 

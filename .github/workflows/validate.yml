@@ -18,6 +18,8 @@ jobs:
         run: python3 -m py_compile server.py admin.py
       - name: Check shell syntax
         run: bash -n install.sh servercore uninstall.sh
+      - name: Run admin unit tests
+        run: python3 -m unittest discover -s tests -v
       - name: Verify no private runtime files are tracked
         run: |
           ! git ls-files | grep -E '(^|/)(auth\.json|admin-state\.json|panel-info\.json|access\.env|password-v2\.json|login-info\.json|admin\.lock)$'
