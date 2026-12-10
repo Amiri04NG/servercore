@@ -14,6 +14,7 @@ CREATED_STATE=0
 CREATED_WEBROOT=0
 CONFIG_STARTED=0
 UNITS_INSTALLED=0
+COMMANDS_INSTALLED=0
 HOOK_INSTALLED=0
 CERT_ISSUANCE_STARTED=0
 FIREWALL_RULES=0
@@ -54,6 +55,9 @@ cleanup_failed_install() {
                 systemctl disable --now "$unit" >/dev/null 2>&1 || true
                 rm -f "$SYSTEMD_DIR/$unit"
             done
+        fi
+        if [[ $COMMANDS_INSTALLED -eq 1 ]]; then
+            rm -f /usr/local/bin/ServerCore /usr/local/bin/servercore /usr/local/sbin/servercore-uninstall
         fi
         if [[ $CONFIG_STARTED -eq 1 ]]; then
             a2dissite servercore-panel.conf >/dev/null 2>&1 || true
@@ -101,7 +105,9 @@ esac
 for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
     [[ ! -e "$SYSTEMD_DIR/$unit" ]] || fail "A ServerCore systemd unit already exists: $unit. Inspect the previous installation first."
 done
-[[ ! -e /usr/local/bin/ServerCore && ! -e /usr/local/bin/servercore && ! -e /usr/local/sbin/servercore-uninstall ]] || fail "A ServerCore terminal command already exists. Inspect the previous installation first."
+for command_path in /usr/local/bin/ServerCore /usr/local/bin/servercore /usr/local/sbin/servercore-uninstall; do
+    [[ ! -e "$command_path" && ! -L "$command_path" ]] || fail "A ServerCore terminal command already exists: $command_path. Inspect the previous installation first."
+done
 [[ ! -e /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache ]] || fail "A ServerCore Certbot renewal hook already exists. Inspect the previous installation first."
 ! id servercore >/dev/null 2>&1 || fail "The servercore system account already exists. Inspect the previous installation before continuing."
 
@@ -296,6 +302,7 @@ PY
 
 log "Installing ServerCore systemd units and terminal commands"
 UNITS_INSTALLED=1
+COMMANDS_INSTALLED=1
 for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
     install -m 0644 "$APP_DIR/systemd/$unit" "$SYSTEMD_DIR/$unit"
 done
