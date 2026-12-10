@@ -17,6 +17,8 @@ UNITS_INSTALLED=0
 HOOK_INSTALLED=0
 CERT_ISSUANCE_STARTED=0
 FIREWALL_RULES=0
+UFW_ENABLED_BY_INSTALLER=0
+SSH_SAFETY_RULE_ADDED=0
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 log() { printf '\n\033[1;36m[ServerCore]\033[0m %s\n' "$*"; }
@@ -27,11 +29,17 @@ remove_tagged_ufw_rules() {
     if [[ "${PANEL_PORT:-}" =~ ^[0-9]+$ ]]; then
         ufw --force delete allow "${PANEL_PORT}/tcp" comment 'ServerCore panel' >/dev/null 2>&1 || true
     fi
-    local ssh_port
-    ssh_port="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
-    [[ "$ssh_port" =~ ^[0-9]+$ ]] || ssh_port=22
-    ufw --force delete allow "${ssh_port}/tcp" comment 'ServerCore SSH safety' >/dev/null 2>&1 || true
-    mapfile -t rule_ids < <(ufw status numbered 2>/dev/null | sed -nE '/# ServerCore (ACME|panel|SSH safety)$/s/^\[ *([0-9]+)\].*/\1/p' | sort -rn)
+
+    local tag_pattern='ACME|panel'
+    if [[ "$SSH_SAFETY_RULE_ADDED" -eq 1 ]]; then
+        local ssh_port
+        ssh_port="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
+        [[ "$ssh_port" =~ ^[0-9]+$ ]] || ssh_port=22
+        ufw --force delete allow "${ssh_port}/tcp" comment 'ServerCore SSH safety' >/dev/null 2>&1 || true
+        tag_pattern='ACME|panel|SSH safety'
+    fi
+
+    mapfile -t rule_ids < <(ufw status numbered 2>/dev/null | sed -nE "/# ServerCore (${tag_pattern})$/s/^\\[ *([0-9]+)\\].*/\\1/p" | sort -rn)
     for rule_id in "${rule_ids[@]:-}"; do
         [[ -n "$rule_id" ]] && ufw --force delete "$rule_id" >/dev/null 2>&1 || true
     done
@@ -58,7 +66,15 @@ cleanup_failed_install() {
         fi
         [[ $HOOK_INSTALLED -eq 1 ]] && rm -f /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache
         systemctl daemon-reload >/dev/null 2>&1 || true
-        [[ $FIREWALL_RULES -eq 1 ]] && remove_tagged_ufw_rules
+        if [[ $FIREWALL_RULES -eq 1 ]]; then
+            if [[ $UFW_ENABLED_BY_INSTALLER -eq 1 ]]; then
+                if ! ufw --force disable >/dev/null 2>&1; then
+                    echo "WARNING: Could not restore the original inactive UFW state; preserving the SSH safety rule." >&2
+                    SSH_SAFETY_RULE_ADDED=0
+                fi
+            fi
+            remove_tagged_ufw_rules
+        fi
         [[ $CREATED_APP -eq 1 ]] && rm -rf "$APP_DIR"
         [[ $CREATED_STATE -eq 1 ]] && rm -rf "$STATE_DIR"
         [[ $CREATED_WEBROOT -eq 1 ]] && rm -rf "$WEBROOT"
@@ -312,6 +328,8 @@ else
         SSH_PORT="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
         [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || SSH_PORT=22
         ufw allow "${SSH_PORT}/tcp" comment 'ServerCore SSH safety' >/dev/null
+        SSH_SAFETY_RULE_ADDED=1
+        UFW_ENABLED_BY_INSTALLER=1
         ufw --force enable
     else
         echo "UFW rules were added but the firewall remains inactive. Open TCP 80 and ${PANEL_PORT} in your provider firewall if needed."
