@@ -31,23 +31,48 @@ show_banner() {
         printf '\033[1;96m'
     fi
     cat <<'LOGO'
-    ███████╗ ███████╗ ██████╗  ██╗   ██╗ ███████╗ ██████╗   ██████╗  ██████╗  ██████╗  ███████╗
-    ██╔════╝ ██╔════╝ ██╔══██╗ ██║   ██║ ██╔════╝ ██╔══██╗ ██╔════╝ ██╔═══██╗ ██╔══██╗ ██╔════╝
-    ███████╗ █████╗   ██████╔╝ ██║   ██║ █████╗   ██████╔╝ ██║      ██║   ██║ ██████╔╝ █████╗
-    ╚════██║ ██╔══╝   ██╔══██╗ ╚██╗ ██╔╝ ██╔══╝   ██╔══██╗ ██║      ██║   ██║ ██╔══██╗ ██╔══╝
-    ███████║ ███████╗ ██║  ██║  ╚████╔╝  ███████╗ ██║  ██║ ╚██████╗ ╚██████╔╝ ██║  ██║ ███████╗
-    ╚══════╝ ╚══════╝ ╚═╝  ╚═╝   ╚═══╝   ╚══════╝ ╚═╝  ╚═╝  ╚═════╝  ╚═════╝  ╚═╝  ╚═╝ ╚══════╝
+ █████  █████  ████   █   █  █████  ████   █████  █████  ████   █████
+ █      █      █   █  █   █  █      █   █  █      █   █  █   █  █
+ █████  ████   ████   █   █  ████   ████   █      █   █  ████   ████
+     █  █      █  █    █ █   █      █  █   █      █   █  █  █   █
+ █████  █████  █   █    █    █████  █   █  █████  █████  █   █  █████
 LOGO
     if (( color_enabled )); then
-        printf '\033[1;92m'
+        printf '\033[1;97m'
     fi
-    printf '    Version : v%s\n' "$version"
-    printf '    Telegram: @Amiri04Bot\n'
-    printf '    GitHub  : https://github.com/Amiri04NG/servercore\n'
-    printf '    %s\n' '═══════════════════════════════════════════════════════════════════════════════════════════'
+    printf '  ServerCore  '
+    if (( color_enabled )); then
+        printf '\033[1;31m'
+    fi
+    printf 'v%s' "$version"
+    if (( color_enabled )); then
+        printf '\033[0m'
+        printf '\033[90m'
+    fi
+    printf '\n  Telegram: @Amiri04Bot  |  GitHub: https://github.com/Amiri04NG/servercore\n'
+    if (( color_enabled )); then
+        printf '\033[90m'
+    fi
+    printf '%s\n' '════════════════════════════════════════════════════════════════════'
     if (( color_enabled )); then
         printf '\033[0m'
     fi
+}
+
+menu_item() {
+    local number="$1" title="$2" description="$3" color_enabled="$4"
+    if (( color_enabled )); then
+        printf '  \033[31m%2s)\033[0m \033[1;97m%-20s\033[0m' "$number" "$title"
+        if [[ -n "$description" ]]; then
+            printf '  \033[90m%s\033[0m' "$description"
+        fi
+    else
+        printf '  %2s) %-20s' "$number" "$title"
+        if [[ -n "$description" ]]; then
+            printf '  %s' "$description"
+        fi
+    fi
+    printf '\n'
 }
 
 show_menu() {
@@ -55,31 +80,25 @@ show_menu() {
     if [[ -t 1 && "${TERM:-}" != "dumb" && -z "${NO_COLOR:-}" ]]; then
         color_enabled=1
     fi
-    if (( color_enabled )); then
-        printf '\033[1;92m'
-    fi
-    printf '    1) Update\n'
-    printf '    2) Login Information (URL / Password)\n'
-    printf '    3) Change Password\n'
-    printf '    4) SSL Manager (Renew / Change Domain)\n'
-    printf '    5) Change Panel Port\n'
-    printf '    6) Change Security Path\n'
-    printf '    7) Uninstall ServerCore\n'
-    printf '    8) Exit\n'
-    if (( color_enabled )); then
-        printf '\033[0m'
-    fi
+    menu_item 1 'Update' 'install latest release' "$color_enabled"
+    menu_item 2 'Login Information' 'panel URL and password' "$color_enabled"
+    menu_item 3 'Change Password' 'set a new password' "$color_enabled"
+    menu_item 4 'SSL Manager' 'renew SSL / change domain' "$color_enabled"
+    menu_item 5 'Change Panel Port' 'change listening port' "$color_enabled"
+    menu_item 6 'Change Security Path' 'change private URL path' "$color_enabled"
+    menu_item 7 'Uninstall ServerCore' 'remove panel and services' "$color_enabled"
+    menu_item 8 'Exit' '' "$color_enabled"
 }
 
 read_menu_choice() {
     if [[ -t 0 && -t 1 && "${TERM:-}" != "dumb" && -z "${NO_COLOR:-}" ]]; then
         printf '\033[2 q'
         printf '\033]12;#55f59a\007'
-        read -r -p "$(printf '    \033[1;97mSelect an option \033[1;92m[1-8]: \033[0m')" choice
+        read -r -p "$(printf '  \033[97mSelect an option:\033[0m ')" choice
         printf '\033[0 q'
         printf '\033]112\007'
     else
-        read -r -p '    Select an option [1-8]: ' choice
+        read -r -p '  Select an option: ' choice
     fi
 }
 show_login_info() {
