@@ -79,7 +79,7 @@ Menu options:
 
 The panel has no username; login uses the password only.
 
-The terminal menu uses a large ANSI Shadow-style cyan ServerCore logo, indented green version/contact details and menu options, a double-line divider, and a high-contrast selection prompt with a block cursor. It displays the ServerCore version, Telegram contact `@Amiri04Bot`, and the project GitHub repository. The web panel sidebar also links to Telegram and GitHub. On the first launch after updating from an older release, the terminal menu automatically migrates the old 32-character security path and prints the new panel URL.
+The terminal menu keeps the compact cyan ServerCore logo and follows the BackPack CLI typography: red option numbers, bold white option titles, gray descriptions and separator, plus a clean white selection prompt with a green block cursor. It displays the ServerCore version, Telegram contact `@Amiri04Bot`, and the project GitHub repository. The web panel sidebar also links to Telegram and GitHub. On the first launch after updating from an older release, the terminal menu automatically migrates the old 32-character security path and prints the new panel URL.
 
 ## Password storage
 
