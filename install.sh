@@ -389,11 +389,39 @@ systemctl is-active --quiet servercore.service || fail "ServerCore service did n
 systemctl is-active --quiet servercore-admin.socket || fail "ServerCore administrator socket did not start."
 systemctl is-active --quiet apache2 || fail "Apache did not start."
 
+print_success_box() {
+    local title="SERVERCORE INSTALLED SUCCESSFULLY"
+    local width line border
+    local -a rows=(
+        "Panel address    : ${PANEL_HOST}"
+        "Port             : ${PANEL_PORT}"
+        "Security address : /${PANEL_PATH}/"
+        "Full panel URL   : https://${PANEL_HOST}:${PANEL_PORT}/${PANEL_PATH}/"
+        "Password         : ${INITIAL_PASSWORD}"
+        "Login            : Password only (no username)"
+    )
+
+    width=${#title}
+    for line in "${rows[@]}"; do
+        if (( ${#line} > width )); then
+            width=${#line}
+        fi
+    done
+
+    printf -v border '%*s' "$((width + 4))" ''
+    border=${border// /━}
+
+    printf '\n\033[1;34m┏%s┓\033[0m\n' "$border"
+    printf '\033[1;34m┃\033[0m  \033[1;36m%-*s\033[0m  \033[1;34m┃\033[0m\n' "$width" "$title"
+    printf '\033[1;34m┣%s┫\033[0m\n' "$border"
+    for line in "${rows[@]}"; do
+        printf '\033[1;34m┃\033[0m  %-*s  \033[1;34m┃\033[0m\n' "$width" "$line"
+    done
+    printf '\033[1;34m┗%s┛\033[0m\n' "$border"
+}
+
 log "Installation completed successfully"
-echo
-echo "Panel URL : https://${PANEL_HOST}:${PANEL_PORT}/${PANEL_PATH}/"
-echo "Username  : none (password-only login)"
-echo "Password  : ${INITIAL_PASSWORD}"
+print_success_box
 echo
 echo "Terminal menu: sudo ServerCore"
 echo "Login information is stored in a root-only file (0600) so the menu can display it."
