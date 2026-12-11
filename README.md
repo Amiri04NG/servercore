@@ -9,8 +9,8 @@ ServerCore is a lightweight Linux server monitoring panel with a bilingual Engli
 - Password-only panel login, session expiry and login throttling.
 - HTTPS access through a user-provided domain or the server's public IPv4 address.
 - Automatic DNS validation for domains before requesting a certificate.
-- Secure random HTTPS port and a 32-character random security path.
-- Strong generated initial password.
+- Secure random HTTPS port and a 10-character random security path.
+- Strong generated 10-character initial password.
 - Automatic service startup after reboot and health checks after installation.
 - Terminal management menu for updates, login details, password changes, SSL renewal and complete removal.
 - Python standard library only; system packages are installed by the installer.
@@ -50,7 +50,7 @@ The installer:
 3. Asks for a domain name or public IPv4 address. Leave the field blank to detect the server's public IPv4 address.
 4. For a domain, checks that DNS resolves only to the server's public IPv4 address. Remove conflicting AAAA records and disable DNS proxying during certificate validation.
 5. Offers a secure random free HTTPS port or accepts a manual port from 20000 to 59999.
-6. Generates a 32-character random security path and a strong initial password.
+6. Generates a 10-character random security path and a strong initial password.
 7. Requests and verifies the TLS certificate, configures Apache, creates the systemd services and timers, configures tagged firewall rules, and runs an HTTPS health check.
 8. Prints the panel URL and initial password.
 
@@ -78,14 +78,18 @@ The lowercase alias `sudo servercore` is also installed.
 
 Menu options:
 
-1. **Update** — creates a backup, fetches the latest `main` branch, updates systemd units and restarts ServerCore.
+1. **Update** — creates a source backup, validates the downloaded release, migrates older 32-character security paths to 10 characters, updates systemd units and restarts ServerCore.
 2. **Login Information** — displays the panel URL, host, port, security path and password.
-3. **Change Password** — changes the panel password (exactly 15 characters, with uppercase, lowercase, a number and a symbol) and updates the saved login information.
-4. **SSL** — checks and renews the active TLS certificate.
-5. **Exit** — closes the menu.
-6. **Uninstall ServerCore** — removes the panel, runtime state, ServerCore services, Apache site configuration, ServerCore certificates and tagged firewall rules. It requires typing `DELETE SERVERCORE`.
+3. **Change Password** — changes the panel password (exactly 10 characters, with uppercase, lowercase, a number and a symbol). Press Enter to generate a strong password automatically, or enter one manually.
+4. **SSL Manager** — renews the current certificate or changes the panel domain and obtains a matching certificate.
+5. **Change Panel Port** — chooses a free random port or accepts a manual port, updates UFW rules and prints the new panel URL.
+6. **Change Security Path** — generates a new 10-character path or accepts a manual one.
+7. **Uninstall ServerCore** — removes the panel, runtime state, ServerCore services, Apache site configuration, ServerCore certificates and tagged firewall rules. It requires typing `DELETE SERVERCORE`.
+8. **Exit** — closes the menu.
 
 The panel has no username; login uses the password only.
+
+The terminal menu displays the ServerCore version, Telegram contact `@Amiri04Bot`, and the project GitHub repository. The web panel sidebar also links to Telegram and GitHub.
 
 ## Password storage
 

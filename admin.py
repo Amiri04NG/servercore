@@ -22,6 +22,8 @@ import urllib.request
 import getpass
 import pwd
 import tempfile
+import secrets
+import string
 from pathlib import Path
 
 STATE = Path(os.environ.get("SERVERCORE_STATE_DIR", "/var/lib/servercore"))
@@ -97,15 +99,103 @@ def write_access_file(c):
     atomic(ACCESS_FILE, f"PANEL_PORT={c['port']}\nPANEL_PATH={c['path']}\n")
 
 
+PASSWORD_SYMBOLS = "@#%_(&)!$"
+
+
 def valid_password(password):
     return (
         isinstance(password, str)
-        and re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{15}", password) is not None
+        and re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{10}", password) is not None
         and re.search(r"[A-Z]", password)
         and re.search(r"[a-z]", password)
         and re.search(r"[0-9]", password)
         and re.search(r"[@#%_(&)!$]", password)
     )
+
+
+def generate_password():
+    chars = [
+        secrets.choice(string.ascii_uppercase),
+        secrets.choice(string.ascii_lowercase),
+        secrets.choice(string.digits),
+        secrets.choice(PASSWORD_SYMBOLS),
+    ]
+    alphabet = string.ascii_letters + string.digits + PASSWORD_SYMBOLS
+    chars.extend(secrets.choice(alphabet) for _ in range(6))
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
+
+
+def generate_security_path():
+    alphabet = string.ascii_letters + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(10))
+
+
+def free_panel_port(exclude=None):
+    for _ in range(1000):
+        port = 20000 + secrets.randbelow(40000)
+        if port == exclude:
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind(("0.0.0.0", port))
+                return port
+            except OSError:
+                continue
+    raise ValueError("Could not find a free panel port in the permitted range.")
+
+
+def ufw_allow_panel(port):
+    ufw = shutil.which("ufw") or "/usr/sbin/ufw"
+    run(ufw, "allow", f"{port}/tcp", "comment", "ServerCore panel")
+
+
+def ufw_remove_panel(port):
+    ufw = shutil.which("ufw") or "/usr/sbin/ufw"
+    try:
+        subprocess.run(
+            [ufw, "--force", "delete", "allow", f"{port}/tcp", "comment", "ServerCore panel"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def apply_immediate_access(data, old, new):
+    old = dict(old)
+    new = valid(new)
+    port_changed = new["port"] != old["port"]
+    if port_changed:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind(("0.0.0.0", new["port"]))
+            except OSError:
+                raise ValueError("The selected panel port is already in use.") from None
+        ufw_allow_panel(new["port"])
+    try:
+        apply_config(new)
+        data["current"] = new
+        data.pop("pending", None)
+        write_access_file(new)
+        save(data)
+    except Exception as error:
+        try:
+            apply_config(old)
+            data["current"] = old
+            data.pop("pending", None)
+            write_access_file(old)
+            save(data)
+        except Exception as rollback_error:
+            raise RuntimeError(
+                "Access change failed and automatic rollback also failed: " + str(rollback_error)
+            ) from error
+        if port_changed:
+            ufw_remove_panel(new["port"])
+        raise
+    if port_changed:
+        ufw_remove_panel(old["port"])
+    return {"ok": True, "url": url(new)}
 
 
 def atomic_bytes(path, payload, mode=0o600, owner=None):
@@ -134,7 +224,7 @@ def atomic_bytes(path, payload, mode=0o600, owner=None):
 
 def set_password(password, expected_salt=None, expected_hash=None):
     if not valid_password(password):
-        raise ValueError("Use exactly 15 characters including uppercase, lowercase, a number and a symbol.")
+        raise ValueError("Use exactly 10 characters including uppercase, lowercase, a number and a symbol.")
     try:
         old = json.loads(PASSWORD_FILE.read_text())
     except Exception:
@@ -163,12 +253,152 @@ def set_password(password, expected_salt=None, expected_hash=None):
 
 
 def set_password_cli():
-    password = getpass.getpass("New password (exactly 15 characters): ")
-    confirm = getpass.getpass("Repeat new password: ")
-    if password != confirm:
-        raise ValueError("Passwords do not match")
+    password = getpass.getpass("New password (10 characters; Enter = generate): ")
+    generated = not password
+    if generated:
+        password = generate_password()
+    else:
+        confirm = getpass.getpass("Repeat new password: ")
+        if password != confirm:
+            raise ValueError("Passwords do not match")
     set_password(password)
+    if generated:
+        print("Generated password:", password)
     print("Password updated. Login information file is root-only (0600).")
+
+
+def change_port_cli():
+    data = expire(state())
+    if data.get("pending"):
+        raise ValueError("Confirm or roll back the pending access change in the web panel first.")
+    old = valid(data["current"])
+    raw = input("New HTTPS port 20000-59999 (blank = random free port): ").strip()
+    if raw:
+        try:
+            port = int(raw)
+        except ValueError:
+            raise ValueError("Enter a valid port number.") from None
+        if not 20000 <= port <= 59999:
+            raise ValueError("Port must be 20000-59999.")
+    else:
+        port = free_panel_port(exclude=old["port"])
+    if port == old["port"]:
+        print("The selected port is already active.")
+        return
+    new = valid({**old, "port": port})
+    result = apply_immediate_access(data, old, new)
+    print("Panel port changed successfully.")
+    print("Panel URL:", result["url"])
+    print("If your provider has a separate firewall, allow TCP", port, "there as well.")
+
+
+def change_path_cli():
+    data = expire(state())
+    if data.get("pending"):
+        raise ValueError("Confirm or roll back the pending access change in the web panel first.")
+    old = valid(data["current"])
+    path = input("New security path (10 letters/numbers; Enter = generate): ").strip()
+    generated = not path
+    if generated:
+        path = generate_security_path()
+    if not re.fullmatch(r"[A-Za-z0-9]{10}", path):
+        raise ValueError("Security path must contain exactly 10 letters and numbers.")
+    if path == old["path"]:
+        print("The selected security path is already active.")
+        return
+    new = valid({**old, "path": path})
+    result = apply_immediate_access(data, old, new)
+    print("Security path changed successfully.")
+    if generated:
+        print("Generated security path:", path)
+    print("Panel URL:", result["url"])
+
+
+def ssl_manager_cli():
+    print("\nServerCore SSL Manager")
+    print("----------------------")
+    print("1) Renew current SSL certificate")
+    print("2) Change panel domain / SSL certificate")
+    print("0) Back")
+    choice = input("Select an option [0-2]: ").strip()
+    if choice == "0":
+        return
+    data = expire(state())
+    if data.get("pending"):
+        raise ValueError("Confirm or roll back the pending access change in the web panel first.")
+    old = valid(data["current"])
+    if choice == "1":
+        expiry = issue(data, old)
+        reload_apache()
+        check(old)
+        print("SSL renewal completed.")
+        print("Certificate expires:", expiry)
+        print("Panel URL:", url(old))
+        return
+    if choice != "2":
+        raise ValueError("Invalid SSL Manager option.")
+    domain = input("New domain or public IPv4 (blank = cancel): ").strip().lower()
+    if not domain:
+        print("SSL change cancelled.")
+        return
+    new = valid({**old, "domain": domain})
+    if new["domain"] == old["domain"]:
+        expiry = issue(data, old)
+        reload_apache()
+        check(old)
+        print("Current SSL certificate checked / renewed.")
+        print("Certificate expires:", expiry)
+        print("Panel URL:", url(old))
+        return
+    expiry = issue(data, new)
+    result = apply_immediate_access(data, old, new)
+    print("Panel SSL and domain changed successfully.")
+    print("Certificate expires:", expiry)
+    print("New panel URL:", result["url"])
+
+
+def migrate_legacy_state():
+    if not STORE.exists():
+        print("No existing ServerCore access state; migration skipped.")
+        return
+    data = state()
+    pending = data.get("pending")
+    old_raw = pending.get("old") if isinstance(pending, dict) else data.get("current")
+    if not isinstance(old_raw, dict):
+        raise ValueError("ServerCore access state is invalid.")
+    old = dict(old_raw)
+    path = old.get("path")
+    if isinstance(path, str) and re.fullmatch(r"[A-Za-z0-9]{10}", path):
+        if not pending:
+            print("No security-path migration is required.")
+            return
+        new = valid(old)
+    elif isinstance(path, str) and re.fullmatch(r"[A-Za-z0-9]{32}", path):
+        new = valid({**old, "path": generate_security_path()})
+    else:
+        raise ValueError("The existing security path is invalid; refusing to change panel access.")
+    try:
+        apply_config(new)
+        data["current"] = new
+        data.pop("pending", None)
+        write_access_file(new)
+        save(data)
+    except Exception as error:
+        try:
+            apply_config(old)
+            data["current"] = old
+            data.pop("pending", None)
+            write_access_file(old)
+            save(data)
+        except Exception as rollback_error:
+            raise RuntimeError(
+                "Security-path migration failed and rollback also failed: " + str(rollback_error)
+            ) from error
+        raise
+    print("ServerCore access migration completed.")
+    print("New panel URL:", url(new))
+    if len(path) == 32:
+        print("The legacy 32-character security path was replaced with a 10-character path.")
 
 
 def is_public_ipv4(value):
@@ -194,8 +424,8 @@ def valid(config):
         raise ValueError("Domain must be a valid hostname or a public IPv4 address")
     if type(port) is not int or not 20000 <= port <= 59999:
         raise ValueError("Port must be 20000–59999")
-    if not isinstance(path, str) or not re.fullmatch(r"[A-Za-z0-9]{32}", path):
-        raise ValueError("Security path must contain exactly 32 letters and numbers")
+    if not isinstance(path, str) or not re.fullmatch(r"[A-Za-z0-9]{10}", path):
+        raise ValueError("Security path must contain exactly 10 letters and numbers")
     return {"domain": domain, "port": port, "path": path}
 
 
@@ -473,7 +703,7 @@ def known_cert_domains(data, current_domain):
     result = []
     for domain in values:
         try:
-            valid({"domain": domain, "port": 20000, "path": "aB12cd"})
+            valid({"domain": domain, "port": 20000, "path": "aB12cdEf90"})
         except ValueError:
             continue
         result.append(domain)
@@ -648,6 +878,14 @@ if __name__ == "__main__":
                     print(json.dumps(handle({"op": "rollback"})), flush=True)
                 elif command == "set-password-cli":
                     set_password_cli()
+                elif command == "change-port-cli":
+                    change_port_cli()
+                elif command == "change-path-cli":
+                    change_path_cli()
+                elif command == "ssl-manager-cli":
+                    ssl_manager_cli()
+                elif command == "migrate-cli":
+                    migrate_legacy_state()
                 else:
                     raise ValueError("Unknown command")
             else:

@@ -10,6 +10,25 @@ sys.path.insert(0, str(ROOT))
 import admin
 
 
+class ValidationTests(unittest.TestCase):
+    def test_security_path_requires_ten_alphanumeric_characters(self):
+        config = {"domain": "panel.example.com", "port": 24567, "path": "Ab12Cd34Ef"}
+        self.assertEqual(admin.valid(config)["path"], "Ab12Cd34Ef")
+        with self.assertRaisesRegex(ValueError, "exactly 10"):
+            admin.valid({**config, "path": "A" * 32})
+
+    def test_password_requires_ten_characters_and_mixed_classes(self):
+        self.assertTrue(admin.valid_password("Ab12Cd!@Ef"))
+        self.assertFalse(admin.valid_password("Ab12Cd!@Ef12345"))
+        self.assertFalse(admin.valid_password("abcdefghij"))
+
+    def test_generated_credentials_have_expected_lengths(self):
+        self.assertEqual(len(admin.generate_security_path()), 10)
+        password = admin.generate_password()
+        self.assertEqual(len(password), 10)
+        self.assertTrue(admin.valid_password(password))
+
+
 class PanelVirtualHostTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -63,7 +82,7 @@ class PanelVirtualHostTests(unittest.TestCase):
         config = {
             "domain": "panel.example.com",
             "port": 24567,
-            "path": "A" * 32,
+            "path": "Ab12Cd34Ef",
         }
 
         with patch.object(admin, "atomic", side_effect=lambda *args: events.append("write")), \

@@ -19,6 +19,24 @@ fi
 
 pause() { read -r -p "Press Enter to return to the menu..." _; }
 
+show_banner() {
+    local version
+    version="$(cat "$APP_DIR/VERSION" 2>/dev/null || printf 'dev')"
+    printf '\033[1;31m'
+    cat <<'LOGO'
+█████  █████  ████   █   █  █████  ████   █████  █████  ████   █████
+█      █      █   █  █   █  █      █   █  █      █   █  █   █  █    
+█████  ████   ████   █   █  ████   ████   █      █   █  ████   ████ 
+    █  █      █  █    █ █   █      █  █   █      █   █  █  █   █    
+█████  █████  █   █    █    █████  █   █  █████  █████  █   █  █████
+LOGO
+    printf '\033[0m'
+    printf 'Version : v%s\n' "$version"
+    printf 'Telegram: @Amiri04Bot\n'
+    printf 'GitHub  : https://github.com/Amiri04NG/servercore\n'
+    printf '%s\n' '----------------------------------------------'
+}
+
 show_login_info() {
     python3 - "$STATE_DIR/admin-state.json" "$STATE_DIR/login-info.json" <<'PY'
 import json, sys
@@ -60,7 +78,7 @@ update_panel() {
     tar -czf "$backup" --exclude=.git -C /opt servercore
     echo "Fetching the latest public release..."
     git -C "$APP_DIR" fetch --depth 1 origin main
-    for required in server.py admin.py install.sh uninstall.sh systemd/servercore.service systemd/servercore-admin.socket; do
+    for required in server.py admin.py install.sh uninstall.sh VERSION tests/test_admin.py systemd/servercore.service systemd/servercore-admin.socket; do
         if ! git -C "$APP_DIR" cat-file -e "origin/main:$required" 2>/dev/null; then
             echo "The GitHub main branch does not yet contain a complete ServerCore release."
             echo "The local test installation has not been changed."
@@ -68,6 +86,12 @@ update_panel() {
         fi
     done
     git -C "$APP_DIR" reset --hard origin/main
+    if ! python3 -m py_compile "$APP_DIR/admin.py" "$APP_DIR/server.py" ||
+       ! bash -n "$APP_DIR/install.sh" "$APP_DIR/servercore" "$APP_DIR/uninstall.sh" ||
+       ! python3 -m unittest discover -s "$APP_DIR/tests" -p 'test_*.py'; then
+        echo "The downloaded release failed validation. The running installation was not restarted."
+        return 1
+    fi
     chmod 0755 "$APP_DIR/install.sh" "$APP_DIR/servercore" "$APP_DIR/uninstall.sh"
     for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
         install -m 0644 "$APP_DIR/systemd/$unit" "/etc/systemd/system/$unit"
@@ -76,6 +100,10 @@ update_panel() {
     ln -sfn /usr/local/bin/ServerCore /usr/local/bin/servercore
     install -m 0755 "$APP_DIR/uninstall.sh" /usr/local/sbin/servercore-uninstall
     systemctl daemon-reload
+    if ! /usr/bin/python3 "$APP_DIR/admin.py" migrate-cli; then
+        echo "Access migration failed. ServerCore services were not restarted."
+        return 1
+    fi
     systemctl restart servercore.service
     systemctl restart servercore-admin.socket
     echo "Update completed. Backup: $backup"
@@ -100,17 +128,17 @@ PY
 
 while true; do
     clear 2>/dev/null || true
-    echo "========================================"
-    echo "              ServerCore"
-    echo "========================================"
+    show_banner
     echo "1) Update"
     echo "2) Login Information (URL / Password)"
     echo "3) Change Password"
-    echo "4) SSL (Check / Renew)"
-    echo "5) Exit"
-    echo "6) Uninstall ServerCore"
+    echo "4) SSL Manager (Renew / Change Domain)"
+    echo "5) Change Panel Port"
+    echo "6) Change Security Path"
+    echo "7) Uninstall ServerCore"
+    echo "8) Exit"
     echo
-    read -r -p "Select an option [1-6]: " choice
+    read -r -p "Select an option [1-8]: " choice
     case "$choice" in
         1)
             update_panel || echo "Update failed. Check the messages above."
@@ -125,14 +153,22 @@ while true; do
             pause
             ;;
         4)
-            renew_ssl || echo "SSL operation failed. Check the administrator journal."
+            /usr/bin/python3 "$APP_DIR/admin.py" ssl-manager-cli || echo "SSL operation failed. Check the administrator journal."
             pause
             ;;
         5)
-            exit 0
+            /usr/bin/python3 "$APP_DIR/admin.py" change-port-cli || echo "Port change failed. Check the administrator journal."
+            pause
             ;;
         6)
+            /usr/bin/python3 "$APP_DIR/admin.py" change-path-cli || echo "Security path change failed. Check the administrator journal."
+            pause
+            ;;
+        7)
             /usr/local/sbin/servercore-uninstall
+            exit 0
+            ;;
+        8)
             exit 0
             ;;
         *)

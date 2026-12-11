@@ -141,7 +141,7 @@ CREATED_APP=1
 if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR/systemd/servercore.service" ]]; then
     echo "Using the local source package for this installation/test."
     install -d -m 0755 "$APP_DIR"
-    for item in server.py admin.py index.html login.html install.sh servercore uninstall.sh requirements.txt README.md SECURITY.md TESTING.md .gitignore .github systemd; do
+    for item in server.py admin.py index.html login.html install.sh servercore uninstall.sh requirements.txt README.md SECURITY.md TESTING.md VERSION .gitignore .github systemd tests; do
         [[ -e "$SCRIPT_DIR/$item" ]] && cp -a "$SCRIPT_DIR/$item" "$APP_DIR/"
     done
     if [[ -d "$SCRIPT_DIR/.git" ]]; then
@@ -161,7 +161,7 @@ else
     echo "No local source package detected; cloning the published GitHub source."
     git clone --depth 1 "$REPO_URL" "$APP_DIR"
 fi
-[[ -f "$APP_DIR/server.py" && -f "$APP_DIR/admin.py" && -f "$APP_DIR/uninstall.sh" && -f "$APP_DIR/systemd/servercore.service" ]] || fail "The selected source does not contain a complete ServerCore release."
+[[ -f "$APP_DIR/server.py" && -f "$APP_DIR/admin.py" && -f "$APP_DIR/uninstall.sh" && -f "$APP_DIR/VERSION" && -f "$APP_DIR/systemd/servercore.service" ]] || fail "The selected source does not contain a complete ServerCore release."
 
 log "Preparing the dedicated service account and private state directory"
 useradd --system --home-dir "$STATE_DIR" --shell /usr/sbin/nologin servercore
@@ -252,19 +252,47 @@ done
 PANEL_PATH="$(python3 - <<'PY'
 import secrets, string
 alphabet = string.ascii_letters + string.digits
-print(''.join(secrets.choice(alphabet) for _ in range(32)))
+print(''.join(secrets.choice(alphabet) for _ in range(10)))
 PY
 )"
-INITIAL_PASSWORD="$(python3 - <<'PY'
+read -r -s -p "Panel password (10 characters incl. upper/lower/number/symbol; Enter = generate): " PASSWORD_INPUT
+printf '\n'
+if [[ -z "$PASSWORD_INPUT" ]]; then
+    INITIAL_PASSWORD="$(python3 - <<'PY'
 import secrets, string
-alphabet = string.ascii_letters + string.digits + "!@#$%_-+"
+symbols = "@#%_(&)!$"
+alphabet = string.ascii_letters + string.digits + symbols
 while True:
-    value = ''.join(secrets.choice(alphabet) for _ in range(20))
-    if any(c.isupper() for c in value) and any(c.islower() for c in value) and any(c.isdigit() for c in value) and any(c in "!@#$%_-+" for c in value):
-        print(value)
-        break
+    chars = [
+        secrets.choice(string.ascii_uppercase),
+        secrets.choice(string.ascii_lowercase),
+        secrets.choice(string.digits),
+        secrets.choice(symbols),
+    ] + [secrets.choice(alphabet) for _ in range(6)]
+    secrets.SystemRandom().shuffle(chars)
+    print(''.join(chars))
+    break
 PY
 )"
+else
+    read -r -s -p "Repeat panel password: " PASSWORD_CONFIRM
+    printf '\n'
+    [[ "$PASSWORD_INPUT" == "$PASSWORD_CONFIRM" ]] || fail "Passwords do not match."
+    SERVERCORE_PASSWORD_INPUT="$PASSWORD_INPUT" python3 - <<'PY'
+import os, re, sys
+password = os.environ.get("SERVERCORE_PASSWORD_INPUT", "")
+if not (
+    re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{10}", password)
+    and re.search(r"[A-Z]", password)
+    and re.search(r"[a-z]", password)
+    and re.search(r"[0-9]", password)
+    and re.search(r"[@#%_(&)!$]", password)
+):
+    sys.exit("Use exactly 10 characters including uppercase, lowercase, a number and a symbol.")
+PY
+    INITIAL_PASSWORD="$PASSWORD_INPUT"
+fi
+unset PASSWORD_INPUT PASSWORD_CONFIRM 2>/dev/null || true
 read -r -p "Email for Let's Encrypt notices (optional): " LE_EMAIL
 CERT_NAME="$(python3 - "$PANEL_HOST" <<'PY'
 import hashlib, sys

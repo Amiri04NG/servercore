@@ -93,7 +93,12 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get('Host','').split(':')[0] in ('localhost','127.0.0.1')
     def do_GET(self):
         if not self.allowed(): return self.reply(403,{'error':'Local access only'})
-        if self.path=='/':return self.reply(200,(BASE/'index.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/':
+            page=(BASE/'index.html').read_text(encoding='utf-8')
+            try: version=(BASE/'VERSION').read_text(encoding='utf-8').strip()
+            except OSError: version='dev'
+            page=page.replace('__SERVERCORE_VERSION__',version)
+            return self.reply(200,page.encode('utf-8'),'text/html; charset=utf-8')
         if self.path=='/api/status':
             with lock: d=dict(current);d['history']=list(history)
             return self.reply(200,d) if 't' in d and time.time()-d['t']<20 else self.reply(503,{'error':'Waiting for fresh data'})
@@ -314,7 +319,7 @@ class AuthHandler(Handler):
                 if (not isinstance(domain,str)
                     or not re.fullmatch(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}',domain)
                     or type(port)!=int or not 20000<=port<=59999
-                    or not isinstance(path,str) or not re.fullmatch(r'[A-Za-z0-9]{32}',path)):
+                    or not isinstance(path,str) or not re.fullmatch(r'[A-Za-z0-9]{10}',path)):
                     return self.reply(400,{'error':'Invalid access settings'})
                 target=f'https://{domain}:{port}/{path}/'
                 token=secrets.token_urlsafe(32)
@@ -354,13 +359,13 @@ class AuthHandler(Handler):
                 return self.reply(400,{'error':'Invalid request'})
 
             if not (
-                re.fullmatch(r'[A-Za-z0-9@#%_(&)!$]{15}',new)
+                re.fullmatch(r'[A-Za-z0-9@#%_(&)!$]{10}',new)
                 and re.search(r'[A-Z]',new)
                 and re.search(r'[a-z]',new)
                 and re.search(r'[0-9]',new)
                 and re.search(r'[@#%_(&)!$]',new)
             ):
-                return self.reply(400,{'error':'Use exactly 15 characters including uppercase, lowercase, number and symbol.'})
+                return self.reply(400,{'error':'Use exactly 10 characters including uppercase, lowercase, number and symbol.'})
 
             result,salt_snapshot,hash_snapshot=verify_password(old)
             if result=='blocked': return self.reply(429,{'error':'Try again in 5 minutes.'})
