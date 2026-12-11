@@ -69,8 +69,90 @@ change_password() {
     echo "Panel password changed successfully."
 }
 
+ensure_update_prerequisites() {
+    local os_id certbot_version required_cmd
+
+    [[ -r /etc/os-release ]] || {
+        echo "Cannot identify this Linux distribution."
+        return 1
+    }
+    . /etc/os-release
+    os_id="${ID:-}"
+    case "$os_id" in
+        ubuntu|debian) ;;
+        *)
+            echo "Supported operating systems: Ubuntu and Debian. Detected: ${PRETTY_NAME:-unknown}"
+            return 1
+            ;;
+    esac
+    [[ -d /run/systemd/system ]] || {
+        echo "ServerCore requires systemd."
+        return 1
+    }
+    command -v apt-get >/dev/null 2>&1 || {
+        echo "APT package manager is required."
+        return 1
+    }
+
+    echo "Checking and installing ServerCore system prerequisites..."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-upgrade apache2 snapd python3 python3-venv curl git openssl iproute2 ufw ca-certificates
+
+    for required_cmd in python3 git curl openssl ip ss ufw snap tar; do
+        if ! command -v "$required_cmd" >/dev/null 2>&1; then
+            echo "Required command is still missing after package installation: $required_cmd"
+            return 1
+        fi
+    done
+
+    systemctl enable --now apache2
+    systemctl enable --now snapd.socket
+
+    if ! snap list core >/dev/null 2>&1; then
+        snap install core
+    fi
+
+    if ! snap list certbot >/dev/null 2>&1; then
+        echo "Installing Certbot..."
+        snap install certbot --classic
+    else
+        certbot_version="$(/snap/bin/certbot --version 2>&1 || true)"
+        if ! python3 - "$certbot_version" <<'PY'
+import re, sys
+match = re.search(r"(\d+)\.(\d+)\.(\d+)", sys.argv[1])
+version = tuple(map(int, match.groups())) if match else (0, 0, 0)
+sys.exit(0 if version >= (5, 4, 0) else 1)
+PY
+        then
+            echo "Updating Certbot to the required version..."
+            snap refresh certbot --channel=latest/stable
+        fi
+    fi
+
+    ln -sf /snap/bin/certbot /usr/local/bin/certbot
+    certbot_version="$(/usr/local/bin/certbot --version 2>&1)" || {
+        echo "Certbot installation could not be verified."
+        return 1
+    }
+    if ! python3 - "$certbot_version" <<'PY'
+import re, sys
+match = re.search(r"(\d+)\.(\d+)\.(\d+)", sys.argv[1])
+version = tuple(map(int, match.groups())) if match else (0, 0, 0)
+if version < (5, 4, 0):
+    sys.exit("Certbot 5.4.0 or newer is required.")
+PY
+    then
+        echo "Certbot prerequisite check failed."
+        return 1
+    fi
+
+    echo "All ServerCore prerequisites are ready."
+}
+
 update_panel() {
     local stamp backup
+    ensure_update_prerequisites || return 1
     stamp="$(date +%Y%m%d-%H%M%S)"
     install -d -m 0700 /var/backups
     backup="/var/backups/servercore-app-${stamp}.tar.gz"
