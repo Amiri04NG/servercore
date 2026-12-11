@@ -43,7 +43,7 @@ LOGO
     fi
     printf '  ServerCore  '
     if (( color_enabled )); then
-        printf '\033[1;31m'
+        printf '\033[1;96m'
     fi
     printf 'v%s' "$version"
     if (( color_enabled )); then
@@ -63,7 +63,7 @@ LOGO
 menu_item() {
     local number="$1" title="$2" description="$3" color_enabled="$4"
     if (( color_enabled )); then
-        printf '  \033[31m%2s)\033[0m \033[1;97m%-20s\033[0m' "$number" "$title"
+        printf '  \033[1;96m%2s)\033[0m \033[1;97m%-20s\033[0m' "$number" "$title"
         if [[ -n "$description" ]]; then
             printf '  \033[90m%s\033[0m' "$description"
         fi
