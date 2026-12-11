@@ -1,112 +1,147 @@
-# ServerCore
-
-ServerCore is a lightweight Linux server monitoring panel with a bilingual English/Persian interface, Telegram alerts, password-protected access, configurable HTTPS access and automatic TLS renewal.
-
-## Features
-
-- Live CPU, RAM, disk, uptime, hostname, operating-system and local network information.
-- Telegram notifications when CPU, RAM or disk usage reaches the configured threshold.
-- Password-only panel login, session expiry and login throttling.
-- HTTPS access through a user-provided domain or the server's public IPv4 address.
-- Automatic DNS validation for domains before requesting a certificate.
-- Secure random HTTPS port and a 10-character random security path.
-- Strong generated 10-character initial password.
-- Automatic service startup after reboot and health checks after installation.
-- Terminal management menu for updates, login details, password changes, SSL renewal and complete removal.
-- Python standard library only; system packages are installed by the installer.
-
-## Supported systems
-
-- Ubuntu or Debian with systemd.
-- Root access and outbound internet access.
-- A public IPv4 address. For a domain, its DNS A record must point to this server.
-
-## Installation
-
-ServerCore's one-command installer is for a **fresh installation** on Ubuntu or Debian with systemd. It refuses to overwrite an existing ServerCore installation or its runtime state. For an existing installation, use the **Update** option in the terminal menu.
-
-Run this command from a root shell. If you are not root, enter one first with `sudo -i`:
-
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Amiri04NG/servercore/main/install.sh)
 ```
 
-The installer:
+# ServerCore | پنل مانیتورینگ زنده سرور
 
-1. Checks the operating system and installs Python, Apache, Git, OpenSSL, UFW and supporting tools.
-2. Installs Certbot 5.4.0 or newer.
-3. Asks for a domain name or public IPv4 address. Leave the field blank to detect the server's public IPv4 address.
-4. For a domain, checks that DNS resolves only to the server's public IPv4 address. Remove conflicting AAAA records and disable DNS proxying during certificate validation.
-5. Offers a secure random free HTTPS port or accepts a manual port from 20000 to 59999.
-6. Generates a 10-character random security path and a strong initial password.
-7. Requests and verifies the TLS certificate, configures Apache, creates the systemd services and timers, configures tagged firewall rules, and runs an HTTPS health check.
-8. Displays the installation details in a blue summary box, with the panel address, port, security address, full login URL and initial password shown on separate lines.
+**ServerCore** یک پنل سبک، امن و واکنش‌گرا برای پایش لحظه‌ای سرورهای لینوکسی است. وضعیت منابع سرور را در یک داشبورد مرتب نمایش می‌دهد و در صورت عبور مصرف منابع از آستانه تعیین‌شده، از طریق تلگرام هشدار می‌فرستد.
 
-If UFW is inactive, the installer asks before enabling it. If enabled, it adds an allow rule for the detected SSH port before turning the firewall on. If your hosting provider has a separate firewall, allow TCP 80 and the selected panel port there as well.
+<div align="center">
 
-Keep the initial password private. It is also saved in a root-only file so the **Login Information** menu option can display it later.
+![پیش‌نمایش عمومی داشبورد ServerCore](docs/images/servercore-dashboard.svg)
 
-### TLS certificate behavior
+**رابط کاربری دو زبانه فارسی و انگلیسی · پوسته روشن و تاریک · طراحی سازگار با موبایل و دسکتاپ**
 
-- **Domain:** Let's Encrypt DNS/HTTP validation is used after DNS has been checked.
-- **Public IPv4:** Let's Encrypt IP-address certificates use the `shortlived` profile and are valid for 160 hours. This requires Certbot 5.4.0 or newer with webroot IP support. The ServerCore renewal timer checks twice daily and reloads Apache after successful renewal.
-- TCP port 80 must be reachable from the public internet for HTTP-01 validation.
+</div>
 
-Official references:
-- https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability
-- https://letsencrypt.org/2026/03/11/shorter-certs-certbot
+---
 
-## Terminal menu
+## ✨ امکانات اصلی
 
-After installation, run:
+- **مانیتورینگ زنده:** نمایش مصرف CPU، RAM و Disk به‌همراه نمودار تغییرات منابع.
+- **اطلاعات کامل سرور:** نمایش نام میزبان، سیستم‌عامل، مشخصات CPU و RAM، ظرفیت و فضای آزاد دیسک و مدت روشن بودن سرور.
+- **هشدار تلگرام:** ارسال اعلان هنگام رسیدن مصرف CPU، RAM یا Disk به آستانه تنظیم‌شده (پیش‌فرض ۸۰٪).
+- **ورود امن:** ورود با رمز عبور، محدودسازی تلاش‌های ناموفق و انقضای نشست.
+- **دسترسی HTTPS:** راه‌اندازی با دامنه یا IP عمومی سرور و دریافت گواهی TLS.
+- **امنیت بیشتر:** انتخاب پورت HTTPS تصادفی، مسیر امنیتی تصادفی و رمز اولیه قوی.
+- **تمدید خودکار گواهی:** بررسی و تمدید خودکار گواهی TLS و بارگذاری مجدد Apache پس از تمدید موفق.
+- **مدیریت از ترمینال:** به‌روزرسانی، مشاهده اطلاعات ورود، تغییر رمز، مدیریت SSL و پورت و حذف کامل پنل.
+- **اجرای خودکار:** راه‌اندازی سرویس پس از ری‌استارت سرور و بررسی سلامت پس از نصب.
+- **رابط کاربری مدرن:** طراحی واکنش‌گرا با زبان فارسی/انگلیسی و حالت روشن/تاریک.
+
+## 🚀 نصب
+
+> دستور نصب ابتدای همین صفحه قرار دارد. آن را در ترمینال سرور اجرا کنید.
+
+### پیش‌نیازها
+
+- Ubuntu یا Debian مجهز به systemd
+- دسترسی root
+- اتصال اینترنت خروجی
+- IP عمومی IPv4
+- در صورت استفاده از دامنه، رکورد DNS از نوع A باید به IP همین سرور اشاره کند.
+
+### مراحل نصب
+
+1. با کاربر root وارد سرور شوید. اگر دسترسی root ندارید، ابتدا اجرا کنید:
+   ```bash
+   sudo -i
+   ```
+2. دستور نصب ابتدای صفحه را اجرا کنید.
+3. دامنه یا IP عمومی را وارد کنید. برای تشخیص خودکار IP عمومی، فیلد دامنه/IP را خالی بگذارید.
+4. پورت پنل را به‌صورت تصادفی انتخاب کنید یا یک پورت آزاد بین **۲۰۰۰۰ تا ۵۹۹۹۹** وارد کنید.
+5. نصب‌کننده مسیر امنیتی تصادفی و رمز اولیه قوی را تولید می‌کند.
+6. گواهی HTTPS دریافت و بررسی می‌شود؛ سپس Apache، سرویس‌های systemd و قوانین لازم فایروال پیکربندی می‌شوند.
+7. در پایان، آدرس پنل، لینک کامل ورود و رمز اولیه نمایش داده می‌شود.
+
+**نکات مهم شبکه و گواهی:**
+
+- برای اعتبارسنجی HTTP-01، پورت TCP **80** باید از اینترنت قابل دسترسی باشد.
+- پورت انتخاب‌شده برای پنل نیز باید در فایروال سرور و در صورت وجود، فایروال شرکت میزبان باز باشد.
+- برای دامنه، رکورد A باید به IP سرور resolve شود. رکوردهای متناقض AAAA را حذف و هنگام اعتبارسنجی، پراکسی DNS را غیرفعال کنید.
+- اگر UFW غیرفعال باشد، نصب‌کننده پیش از فعال‌سازی از شما اجازه می‌گیرد و ابتدا قانون دسترسی SSH را اضافه می‌کند.
+- رمز اولیه را محرمانه نگه دارید؛ این رمز در فایل محافظت‌شده‌ای در سرور نیز ذخیره می‌شود تا از منوی مدیریت قابل مشاهده باشد.
+
+### پس از نصب
+
+برای باز کردن منوی مدیریت در ترمینال:
 
 ```bash
 sudo ServerCore
 ```
 
-The lowercase alias `sudo servercore` is also installed.
+نام کوچک حروف نیز پشتیبانی می‌شود:
 
-Menu options:
+```bash
+sudo servercore
+```
 
-1. **Update** — checks and installs missing system prerequisites (Apache, Python, Git, OpenSSL, UFW, Snap and Certbot 5.4.0+), creates a source backup, validates the downloaded release, migrates older 32-character security paths to 10 characters, updates systemd units and restarts ServerCore.
-2. **Login Information** — displays the panel URL, host, port, security path and password.
-3. **Change Password** — changes the panel password (exactly 10 characters, with uppercase, lowercase, a number and a symbol). Press Enter to generate a strong password automatically, or enter one manually.
-4. **SSL Manager** — renews the current certificate or changes the panel domain and obtains a matching certificate.
-5. **Change Panel Port** — chooses a free random port or accepts a manual port, updates UFW rules and prints the new panel URL.
-6. **Change Security Path** — generates a new 10-character path or accepts a manual one.
-7. **Uninstall ServerCore** — removes the panel, runtime state, ServerCore services, Apache site configuration, ServerCore certificates and tagged firewall rules. It requires typing `DELETE SERVERCORE`.
-8. **Exit** — closes the menu.
+ورود به پنل نام کاربری ندارد و فقط با رمز عبور انجام می‌شود.
 
-The panel has no username; login uses the password only.
+## 🧭 منوی مدیریت ترمینال
 
-The terminal menu uses a six-row ANSI Shadow-style blue ServerCore logo matching the original BackPack banner lettering, with red option numbers, bold white option titles, gray descriptions and separator, plus a clean white selection prompt with a green block cursor. It displays the ServerCore version, Telegram contact `@Amiri04Bot`, and the project GitHub repository. The web panel sidebar also links to Telegram and GitHub. On the first launch after updating from an older release, the terminal menu automatically migrates the old 32-character security path and prints the new panel URL.
+| گزینه | عملکرد |
+|---|---|
+| 1. Update | بررسی پیش‌نیازها، تهیه نسخه پشتیبان، اعتبارسنجی و نصب نسخه جدید |
+| 2. Login Information | نمایش آدرس پنل، پورت، مسیر امنیتی و اطلاعات ورود |
+| 3. Change Password | تغییر رمز عبور یا تولید رمز قوی جدید |
+| 4. SSL Manager | تمدید گواهی یا تغییر دامنه پنل و دریافت گواهی جدید |
+| 5. Change Panel Port | تغییر پورت پنل و به‌روزرسانی قوانین UFW |
+| 6. Change Security Path | تولید یا تعیین مسیر امنیتی جدید |
+| 7. Uninstall ServerCore | حذف کامل پنل، سرویس‌ها، تنظیمات و قوانین فایروال مربوط به آن |
+| 8. Exit | خروج از منو |
 
-## Password storage
+**به‌روزرسانی نصب موجود:** اگر ServerCore از قبل روی سرور نصب شده است، دستور نصب اولیه را دوباره اجرا نکنید. منوی مدیریت را با `sudo ServerCore` باز کنید و گزینه **1 — Update** را انتخاب کنید.
 
-The password hash is stored in `/var/lib/servercore/password-v2.json` and is readable only by the `servercore` service account and root. To support the requested **Login Information** menu option, the current password is also stored in `/var/lib/servercore/login-info.json`, owned by root with mode `0600`. Only root can read that file. Anyone with root access to the server can therefore read the password; protect root access accordingly. The password file is outside the Git repository and is removed by the uninstaller.
+## 📲 اتصال ربات تلگرام
 
-## Runtime data and privacy
+1. در صفحه پنل، بخش **Notifications → Telegram Bot** را باز کنید.
+2. توکن ربات و شناسه عددی تلگرام را وارد کنید.
+3. ربات را در تلگرام Start کنید.
+4. تنظیمات را ذخیره و پیام آزمایشی را ارسال کنید.
 
-- Application source: `/opt/servercore`
-- Runtime configuration and credentials: `/var/lib/servercore`
-- ACME webroot: `/var/www/servercore-acme`
-- Apache configuration: `/etc/apache2/sites-available/servercore-panel.conf` and `servercore-acme.conf`
+هشدارها برای مصرف CPU، RAM و Disk در آستانه پیش‌فرض ۸۰٪ ارسال می‌شوند.
 
-Runtime configuration, Telegram bot credentials, Telegram user IDs, password hashes, saved passwords, private keys and certificates are never part of the Git source release.
+**تلگرام توسعه‌دهنده:** [@Amiri04Bot](https://t.me/Amiri04Bot)
 
-## Development checks
+## 🔐 مسیرها و امنیت اطلاعات
+
+- فایل‌های برنامه: `/opt/servercore`
+- تنظیمات اجرایی و اطلاعات محرمانه: `/var/lib/servercore`
+- مسیر موقت اعتبارسنجی گواهی: `/var/www/servercore-acme`
+- تنظیمات Apache: `/etc/apache2/sites-available/`
+
+اطلاعات اجرایی و محرمانه مانند توکن ربات، شناسه تلگرام، رمزها، هش رمز عبور، کلید خصوصی و گواهی‌ها در مخزن Git قرار نمی‌گیرند.
+
+**هرگز** پوشه `/var/lib/servercore`، فایل‌های `.env`، توکن ربات، رمز عبور، کلید خصوصی یا گواهی محرمانه را در GitHub منتشر نکنید.
+
+برای حذف کامل، گزینه **7 — Uninstall ServerCore** را در منوی ترمینال انتخاب کنید. حذف نهایی نیازمند وارد کردن عبارت تأیید `DELETE SERVERCORE` است.
+
+## 🧪 بررسی کد و تست‌های پایه
+
+برای بررسی نحوی فایل‌های پایتون و اسکریپت‌های Bash:
 
 ```bash
 python3 -m py_compile server.py admin.py
 bash -n install.sh servercore uninstall.sh
 ```
 
-## Security
+راهنمای تست‌ها: [TESTING.md](TESTING.md)  
+گزارش و راهنمای امنیت: [SECURITY.md](SECURITY.md)
 
-Keep Ubuntu/Debian, Apache and Certbot updated. Use a strong password and restrict the HTTPS port at the firewall where practical. Do not publish `/var/lib/servercore`, `.env` files, access tokens, bot tokens, passwords, private keys or certificates. See [SECURITY.md](SECURITY.md).
+## 🤝 ارتباط و پشتیبانی
 
-## Support the Developer
+- **تلگرام:** [@Amiri04Bot](https://t.me/Amiri04Bot)
+- **مخزن GitHub:** [Amiri04NG/ServerCore](https://github.com/Amiri04NG/servercore)
 
-If ServerCore is useful to you, you can support its continued development:
+اگر ServerCore برایتان مفید است، بازخوردها و پیشنهادهای بهبودتان را از طریق تلگرام ارسال کنید.
 
-[Donate via NOWPayments](https://nowpayments.io/donation/AliNG)
+---
+
+<div align="center">
+
+**ServerCore · نسخه 1.1.9**
+
+ساخته‌شده برای مدیریت ساده‌تر، امن‌تر و حرفه‌ای‌تر سرورهای لینوکسی.
+
+</div>

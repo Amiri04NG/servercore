@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="834" height="1536" viewBox="0 0 834 1536" role="img" aria-labelledby="title desc">
+<title id="title">ServerCore public dashboard preview</title>
+<desc id="desc">A dark ServerCore monitoring dashboard. Hostname and public IP are replaced with generic placeholders.</desc>
+<defs>
+  <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#151619"/><stop offset="1" stop-color="#101113"/></linearGradient>
+  <linearGradient id="cpu" x2="1"><stop stop-color="#75a9ff"/><stop offset="1" stop-color="#8ab6ff"/></linearGradient>
+  <pattern id="grid" width="1" height="48" patternUnits="userSpaceOnUse"><path d="M0 47.5H700" stroke="#303238" stroke-dasharray="5 8" opacity=".8"/></pattern>
+</defs>
+<rect width="834" height="1536" fill="url(#bg)"/>
+<rect width="834" height="101" fill="#151619"/><path d="M0 100.5H834" stroke="#303238"/>
+<g stroke="#e9ebef" stroke-width="3" stroke-linecap="round"><path d="M36 32H68M36 46H68M36 60H68"/></g>
+<text x="100" y="55" fill="#f1f2f5" font-size="29" font-family="Arial,sans-serif" font-weight="600">ServerCore</text>
+<rect x="644" y="23" width="78" height="47" rx="13" fill="none" stroke="#34373d" stroke-width="2"/>
+<text x="683" y="54" text-anchor="middle" fill="#a5a9b2" font-size="20" font-family="Arial,sans-serif">LIVE</text>
+<circle cx="772" cy="47" r="13" fill="none" stroke="#a5a9b2" stroke-width="2"/><path d="M772 23V17M772 77V71M748 47H742M802 47H796M755 30L750 25M794 69L789 64M789 30L794 25M750 69L755 64" stroke="#a5a9b2" stroke-width="2" stroke-linecap="round"/>
+<text x="25" y="174" fill="#f1f2f5" font-size="42" font-family="Arial,sans-serif">Overview</text>
+<text x="25" y="217" fill="#9ca1aa" font-size="22" font-family="Arial,sans-serif">Live server monitoring</text>
+<circle cx="748" cy="181" r="7" fill="#57cfa7"/><text x="770" y="188" fill="#57cfa7" font-size="21" font-family="Arial,sans-serif">Live</text>
+<g>
+  <rect x="25" y="254" width="251" height="228" rx="22" fill="#1b1d21" stroke="#303238" stroke-width="2"/>
+  <rect x="291" y="254" width="251" height="228" rx="22" fill="#1b1d21" stroke="#303238" stroke-width="2"/>
+  <rect x="557" y="254" width="252" height="228" rx="22" fill="#1b1d21" stroke="#303238" stroke-width="2"/>
+  <g font-family="Arial,sans-serif" font-size="22" fill="#a2a7b0"><text x="82" y="300">CPU</text><text x="349" y="300">RAM</text><text x="614" y="300">Disk</text></g>
+  <g fill="none" stroke-width="2.5"><rect x="46" y="280" width="23" height="23" rx="4" stroke="#77a9ff"/><path d="M51 274V280M63 274V280M51 303V309M63 303V309M40 286H46M69 286H75M40 297H46M69 297H75" stroke="#77a9ff"/><rect x="313" y="282" width="23" height="19" rx="4" stroke="#b39af6"/><path d="M318 286v8m6-8v8m6-8v8m-11 7v5m6-5v5m6-5v5" stroke="#b39af6"/><rect x="579" y="282" width="23" height="21" rx="4" stroke="#57cfa7"/><path d="M580 294h21m-16 5h3" stroke="#57cfa7"/></g>
+  <g fill="#f0f2f5" font-family="Arial,sans-serif" font-size="57" font-weight="600"><text x="43" y="375">21.6%</text><text x="309" y="375">32.1%</text><text x="575" y="375">16.6%</text></g>
+  <g fill="#9ca1aa" font-family="Arial,sans-serif" font-size="19"><text x="43" y="425">2 vCPU</text><text x="309" y="425">1.2 GiB / 3.7 GiB</text><text x="575" y="425">6.2 GiB / 37.2 GiB</text></g>
+  <rect x="43" y="456" width="216" height="6" rx="3" fill="#303238"/><rect x="43" y="456" width="47" height="6" rx="3" fill="#77a9ff"/>
+  <rect x="309" y="456" width="216" height="6" rx="3" fill="#303238"/><rect x="309" y="456" width="69" height="6" rx="3" fill="#b39af6"/>
+  <rect x="575" y="456" width="216" height="6" rx="3" fill="#303238"/><rect x="575" y="456" width="37" height="6" rx="3" fill="#57cfa7"/>
+</g>
+<rect x="25" y="502" width="784" height="448" rx="24" fill="#1b1d21" stroke="#303238" stroke-width="2"/>
+<text x="51" y="557" fill="#f1f2f5" font-size="25" font-family="Arial,sans-serif" font-weight="600">Resource usage</text>
+<text x="647" y="555" fill="#9ca1aa" font-size="22" font-family="Arial,sans-serif">Last 59m 56s</text>
+<rect x="111" y="598" width="662" height="245" fill="url(#grid)"/>
+<g fill="#9ca1aa" font-size="18" font-family="Arial,sans-serif" text-anchor="end"><text x="88" y="606">100</text><text x="88" y="654">80</text><text x="88" y="703">60</text><text x="88" y="751">40</text><text x="88" y="799">20</text><text x="88" y="847">0</text></g>
+<path d="M111 647H773" stroke="#b89a65" stroke-width="2" stroke-dasharray="10 10"/><text x="682" y="637" fill="#c1a56f" font-size="18" font-family="Arial,sans-serif">80% alert</text>
+<path d="M111 814 L120 780 L128 819 L136 771 L144 817 L152 773 L160 814 L168 768 L176 816 L184 774 L192 815 L200 770 L208 817 L216 774 L224 815 L232 769 L240 815 L248 774 L256 816 L264 771 L272 815 L280 770 L288 816 L296 774 L304 815 L312 769 L320 815 L328 772 L336 816 L344 768 L352 815 L360 774 L368 815 L376 769 L384 816 L392 774 L400 815 L408 769 L416 816 L424 774 L432 815 L440 769 L448 816 L456 774 L464 815 L472 770 L480 816 L488 774 L496 816 L504 770 L512 816 L520 773 L528 816 L536 769 L544 815 L552 772 L560 815 L568 768 L576 815 L584 772 L592 815 L600 768 L608 815 L616 772 L624 815 L632 768 L640 815 L648 772 L656 815 L664 770 L672 815 L680 774 L688 815 L696 768 L704 815 L712 773 L720 815 L728 769 L736 815 L744 772 L752 815 L760 769 L773 810" fill="none" stroke="#77a9ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M111 808 L120 780 L128 811 L136 779 L144 811 L152 780 L160 811 L168 779 L176 811 L184 780 L192 811 L200 779 L208 811 L216 780 L224 811 L232 779 L240 811 L248 780 L256 811 L264 779 L272 811 L280 780 L288 811 L296 779 L304 811 L312 780 L320 811 L328 779 L336 811 L344 780 L352 811 L360 779 L368 811 L376 780 L384 811 L392 779 L400 811 L408 780 L416 811 L424 779 L432 811 L440 780 L448 811 L456 779 L464 811 L472 780 L480 811 L488 779 L496 811 L504 780 L512 811 L520 779 L528 811 L536 780 L544 811 L552 779 L560 811 L568 780 L576 811 L584 779 L592 811 L600 780 L608 811 L616 779 L624 811 L632 780 L640 811 L648 779 L656 811 L664 780 L672 811 L680 779 L688 811 L696 780 L704 811 L712 779 L720 811 L728 780 L736 811 L744 779 L752 811 L760 780 L773 811" fill="none" stroke="#b39af6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+<path d="M111 817 C240 817 330 815 445 817 S660 817 773 817" fill="none" stroke="#57cfa7" stroke-width="3.5"/>
+<g fill="#9ca1aa" font-family="Arial,sans-serif" font-size="18"><text x="111" y="873">-59m 56s</text><text x="293" y="873">-39m 57s</text><text x="489" y="873">-19m 59s</text><text x="729" y="873">Now</text></g>
+<g font-family="Arial,sans-serif" font-size="20" fill="#9ca1aa"><circle cx="295" cy="906" r="7" fill="#77a9ff"/><text x="312" y="913">CPU</text><circle cx="388" cy="906" r="7" fill="#b39af6"/><text x="405" y="913">RAM</text><circle cx="482" cy="906" r="7" fill="#57cfa7"/><text x="499" y="913">Disk</text></g>
+<rect x="25" y="970" width="784" height="469" rx="24" fill="#1b1d21" stroke="#303238" stroke-width="2"/>
+<text x="51" y="1023" fill="#f1f2f5" font-size="25" font-family="Arial,sans-serif" font-weight="600">Server information</text><text x="736" y="1023" fill="#9ca1aa" font-size="21" font-family="Arial,sans-serif">Host</text>
+<g stroke="#34373d" stroke-width="1.5"><path d="M51 1051H783M51 1112H783M51 1173H783M51 1234H783M51 1295H783M51 1356H783"/></g>
+<g font-family="Arial,sans-serif" font-size="19"><g fill="#9ca1aa"><text x="51" y="1090">Hostname</text><text x="51" y="1151">IP address</text><text x="51" y="1212">OS</text><text x="51" y="1273">CPU</text><text x="51" y="1334">Disk</text><text x="51" y="1395">Uptime</text></g><g fill="#e8eaee" text-anchor="end"><text x="783" y="1090">server.example</text><text x="783" y="1151">xxx.xxx.xxx.xxx</text><text x="783" y="1212">Ubuntu 24.04 LTS</text><text x="426" y="1273">2 vCPU</text><text x="783" y="1273">3.7 GiB RAM</text><text x="426" y="1334">37.2 GiB</text><text x="783" y="1334">29.5 GiB free</text><text x="426" y="1395">0d 22h 55m</text></g></g>
+<text x="417" y="1480" fill="#8f949d" font-size="18" font-family="Arial,sans-serif" text-anchor="middle">Updated every 5 seconds · ServerCore</text>
+</svg>
