@@ -68,7 +68,7 @@ The lowercase alias `sudo servercore` is also installed.
 
 Menu options:
 
-1. **Update** — creates a source backup, validates the downloaded release, migrates older 32-character security paths to 10 characters, updates systemd units and restarts ServerCore.
+1. **Update** — checks and installs missing system prerequisites (Apache, Python, Git, OpenSSL, UFW, Snap and Certbot 5.4.0+), creates a source backup, validates the downloaded release, migrates older 32-character security paths to 10 characters, updates systemd units and restarts ServerCore.
 2. **Login Information** — displays the panel URL, host, port, security path and password.
 3. **Change Password** — changes the panel password (exactly 10 characters, with uppercase, lowercase, a number and a symbol). Press Enter to generate a strong password automatically, or enter one manually.
 4. **SSL Manager** — renews the current certificate or changes the panel domain and obtains a matching certificate.
