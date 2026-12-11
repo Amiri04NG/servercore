@@ -23,24 +23,12 @@ ServerCore is a lightweight Linux server monitoring panel with a bilingual Engli
 
 ## Installation
 
-**This is a fresh-install test build, not an in-place upgrade for the older `/root/ali-server-panel` installation.** The installer deliberately refuses to overwrite an existing `/opt/servercore`, `/var/lib/servercore`, ServerCore system account, or ServerCore Apache configuration. Test it on a separate fresh VPS first.
+ServerCore's one-command installer is for a **fresh installation** on Ubuntu or Debian with systemd. It refuses to overwrite an existing ServerCore installation or its runtime state. For an existing installation, use the **Update** option in the terminal menu.
 
-Review the installer before running it. For a **pre-release test**, extract the supplied source archive on a fresh supported server, enter the extracted folder and run:
-
-```bash
-sudo bash install.sh
-```
-
-The installer detects the local source files and installs that exact test build. It creates a local Git baseline and configures the GitHub remote for future updates. Until the complete source has been published to GitHub, the menu's Update option will refuse to replace the test build with an incomplete repository.
-
-After the release has been published, the normal online installation method is:
+Run this command from a root shell. If you are not root, enter one first with `sudo -i`:
 
 ```bash
-apt-get update
-apt-get install -y curl ca-certificates
-curl -fsSL https://raw.githubusercontent.com/Amiri04NG/servercore/main/install.sh -o install.sh
-less install.sh
-sudo bash install.sh
+bash <(curl -fsSL https://raw.githubusercontent.com/Amiri04NG/servercore/main/install.sh)
 ```
 
 The installer:
@@ -52,9 +40,11 @@ The installer:
 5. Offers a secure random free HTTPS port or accepts a manual port from 20000 to 59999.
 6. Generates a 10-character random security path and a strong initial password.
 7. Requests and verifies the TLS certificate, configures Apache, creates the systemd services and timers, configures tagged firewall rules, and runs an HTTPS health check.
-8. Prints the panel URL and initial password.
+8. Displays the installation details in a blue summary box, with the panel address, port, security address, full login URL and initial password shown on separate lines.
 
 If UFW is inactive, the installer asks before enabling it. If enabled, it adds an allow rule for the detected SSH port before turning the firewall on. If your hosting provider has a separate firewall, allow TCP 80 and the selected panel port there as well.
+
+Keep the initial password private. It is also saved in a root-only file so the **Login Information** menu option can display it later.
 
 ### TLS certificate behavior
 
@@ -114,3 +104,9 @@ bash -n install.sh servercore uninstall.sh
 ## Security
 
 Keep Ubuntu/Debian, Apache and Certbot updated. Use a strong password and restrict the HTTPS port at the firewall where practical. Do not publish `/var/lib/servercore`, `.env` files, access tokens, bot tokens, passwords, private keys or certificates. See [SECURITY.md](SECURITY.md).
+
+## Support the Developer
+
+If ServerCore is useful to you, you can support its continued development:
+
+[Donate via NOWPayments](https://nowpayments.io/donation/AliNG)
