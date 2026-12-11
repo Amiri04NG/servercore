@@ -89,7 +89,7 @@ Menu options:
 
 The panel has no username; login uses the password only.
 
-The terminal menu displays the ServerCore version, Telegram contact `@Amiri04Bot`, and the project GitHub repository. The web panel sidebar also links to Telegram and GitHub.
+The terminal menu displays the ServerCore version, Telegram contact `@Amiri04Bot`, and the project GitHub repository. The web panel sidebar also links to Telegram and GitHub. On the first launch after updating from an older release, the terminal menu automatically migrates the old 32-character security path and prints the new panel URL.
 
 ## Password storage
 

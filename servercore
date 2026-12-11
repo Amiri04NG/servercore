@@ -126,6 +126,12 @@ except Exception:
 PY
 }
 
+# Migrate legacy 32-character security paths on the first launch after an older
+# installer has replaced this command. This is a no-op on fresh/current installs.
+if ! /usr/bin/python3 "$APP_DIR/admin.py" migrate-cli --quiet; then
+    echo "WARNING: ServerCore access migration did not complete. Review the error above before changing panel access."
+fi
+
 while true; do
     clear 2>/dev/null || true
     show_banner

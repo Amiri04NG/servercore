@@ -357,9 +357,10 @@ def ssl_manager_cli():
     print("New panel URL:", result["url"])
 
 
-def migrate_legacy_state():
+def migrate_legacy_state(quiet=False):
     if not STORE.exists():
-        print("No existing ServerCore access state; migration skipped.")
+        if not quiet:
+            print("No existing ServerCore access state; migration skipped.")
         return
     data = state()
     pending = data.get("pending")
@@ -370,7 +371,8 @@ def migrate_legacy_state():
     path = old.get("path")
     if isinstance(path, str) and re.fullmatch(r"[A-Za-z0-9]{10}", path):
         if not pending:
-            print("No security-path migration is required.")
+            if not quiet:
+                print("No security-path migration is required.")
             return
         new = valid(old)
     elif isinstance(path, str) and re.fullmatch(r"[A-Za-z0-9]{32}", path):
@@ -885,7 +887,7 @@ if __name__ == "__main__":
                 elif command == "ssl-manager-cli":
                     ssl_manager_cli()
                 elif command == "migrate-cli":
-                    migrate_legacy_state()
+                    migrate_legacy_state(quiet="--quiet" in sys.argv[2:])
                 else:
                     raise ValueError("Unknown command")
             else:
