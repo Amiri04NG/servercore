@@ -144,7 +144,7 @@ fi
 if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR/systemd/servercore.service" ]]; then
     echo "Using the local source package for this installation/test."
     install -d -m 0755 "$APP_DIR"
-    for item in monitor.py features.py upgrade.py dashboard.html server.py admin.py index.html login.html install.sh servercore uninstall.sh requirements.txt README.md SECURITY.md TESTING.md VERSION .gitignore .github systemd tests; do
+    for item in V2.md monitor.py features.py upgrade.py dashboard.html server.py admin.py index.html login.html install.sh servercore uninstall.sh requirements.txt README.md SECURITY.md TESTING.md VERSION .gitignore .github systemd tests; do
         [[ -e "$SCRIPT_DIR/$item" ]] && cp -a "$SCRIPT_DIR/$item" "$APP_DIR/"
     done
     if [[ -d "$SCRIPT_DIR/.git" ]]; then
@@ -162,9 +162,9 @@ if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR
     fi
 else
     echo "No local source package detected; cloning the published GitHub source."
-    git clone --depth 1 --branch v2-dev "$REPO_URL" "$APP_DIR"
+    git clone --depth 1 --branch main "$REPO_URL" "$APP_DIR"
 fi
-[[ -f "$APP_DIR/server.py" && -f "$APP_DIR/admin.py" && -f "$APP_DIR/uninstall.sh" && -f "$APP_DIR/VERSION" && -f "$APP_DIR/systemd/servercore.service" ]] || fail "The selected source does not contain a complete ServerCore release."
+[[ -f "$APP_DIR/dashboard.html" && -f "$APP_DIR/features.py" && -f "$APP_DIR/monitor.py" && -f "$APP_DIR/upgrade.py" && -f "$APP_DIR/server.py" && -f "$APP_DIR/admin.py" && -f "$APP_DIR/uninstall.sh" && -f "$APP_DIR/VERSION" && -f "$APP_DIR/systemd/servercore.service" ]] || fail "The selected source does not contain a complete ServerCore release."
 
 log "Preparing the dedicated service account and private state directory"
 useradd --system --home-dir "$STATE_DIR" --shell /usr/sbin/nologin servercore

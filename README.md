@@ -6,6 +6,8 @@
 
 </div>
 
+> **2.0.0-dev** · The main installer now includes the V2 dashboard, 30-day history, storage analysis, optional TOTP and Telegram reports. Test on a fresh VPS first. V2 updates require a trusted signing key. [Details](V2.md)
+
 ## Install
 
 Run this command on a **fresh Ubuntu or Debian server** with root access:
@@ -68,7 +70,7 @@ The installer downloads and configures the latest ServerCore release from this r
 - **Live monitoring:** CPU, RAM and disk usage with a live resource history chart.
 - **Server information:** hostname, public IP, operating system, CPU, memory, disk capacity, free disk space and uptime.
 - **Telegram notifications:** alerts when CPU, RAM or disk usage reaches the configured threshold (80% by default).
-- **Secure access:** password-only login, protected sessions and a randomly generated private panel path.
+- **Secure access:** password login with optional TOTP, protected sessions and a randomly generated private panel path.
 - **HTTPS:** TLS certificate setup and automated renewal.
 - **Terminal manager:** update, view login details, change the password, manage SSL, change the panel port or security path, and uninstall.
 - **Responsive interface:** designed for mobile and desktop, with dark and light themes.
