@@ -1,12 +1,34 @@
-<div align="center">
+# ServerCore
 
-![ServerCore dashboard preview](docs/images/servercore-dashboard.svg)
+**Linux monitoring for desktop and mobile** · `2.0.0-dev` · [فارسی](README.fa.md)
 
-[English](README.md) · [فارسی](README.fa.md)
+Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 
-</div>
+![ServerCore dashboard concept with desktop and mobile layouts](docs/images/servercore-dashboard.webp)
 
-> **2.0.0-dev** · The main installer now includes the V2 dashboard, 30-day history, storage analysis, optional TOTP and Telegram reports. Test on a fresh VPS first. Terminal option 1 installs main after confirmation without release signature verification. Option 9 and web updates require a trusted signing key. [Details](V2.md)
+*Design preview with sample data. The current dashboard also includes a Live range.*
+
+[Install](#install) · [Update](#update) · [Telegram](#telegram-notifications) · [V2 guide](V2.md) · [Security](SECURITY.md)
+
+## Dashboard and history
+
+| View | What you can do |
+| --- | --- |
+| **Live** | Follow the last two minutes at two-second intervals. Refresh pauses in background tabs. |
+| **1h · 6h · 24h · 7d · 30d** | Compare minimum, average and peak usage. Minute aggregates survive service restarts. |
+| **Resource History** | Tap or hover for a timestamp. Select a legend item to hide its line and shaded area. |
+| **Top Processes** | Sort the top ten processes by CPU or resident memory. One fully used core counts as 100% CPU. |
+| **Storage** | Run a read-only scan, inspect large files and folders, and estimate time to full after a day of sustained growth. Restricted paths may be missing. |
+| **Security** | Enable authenticator codes, save single-use recovery codes, review login events and sign out other sessions. |
+
+Use the sidebar on desktop or **More** on mobile for GitHub and Telegram. Switch between light and dark themes or English and Persian at any time.
+
+## Update
+
+Already running V2 with the new terminal menu? Run `sudo ServerCore`, choose **1 — Update**, review the commit and changed files, then enter `y`. The panel restarts when runtime files change. Sign in again after the update.
+
+- **Option 1** fetches GitHub `main` over HTTPS without verifying a release signature. It backs up changed files, checks local HTTPS and attempts rollback if the check fails.
+- **Option 9 and web updates** require a signed release and a trusted key. See [update channels and limits](V2.md). Changes to the installer, dependencies and systemd units require separate deployment.
 
 ## Install
 
@@ -16,7 +38,7 @@ Run this command on a **fresh Ubuntu or Debian server** with root access:
 bash <(curl -fsSL https://raw.githubusercontent.com/Amiri04NG/servercore/main/install.sh)
 ~~~
 
-The installer downloads and configures the latest ServerCore release from this repository.
+The installer downloads and configures the development build from the `main` branch.
 
 ### Step-by-step installation
 
@@ -60,22 +82,6 @@ The installer downloads and configures the latest ServerCore release from this r
 > **Important:** Run the installer only for a fresh installation. If ServerCore is already installed, do not run the installation command again; use the update menu instead.
 
 ---
-
-# ServerCore
-
-**ServerCore** is a lightweight, responsive Linux server monitoring panel. It provides live resource metrics, server information and optional Telegram alerts, with a secure HTTPS interface.
-
-## Features
-
-- **Live monitoring:** CPU, RAM and disk usage with a live resource history chart.
-- **Server information:** hostname, public IP, operating system, CPU, memory, disk capacity, free disk space and uptime.
-- **Telegram notifications:** alerts when CPU, RAM or disk usage reaches the configured threshold (80% by default).
-- **Secure access:** password login with optional TOTP, protected sessions and a randomly generated private panel path.
-- **HTTPS:** TLS certificate setup and automated renewal.
-- **Terminal manager:** update, view login details, change the password, manage SSL, change the panel port or security path, and uninstall.
-- **Responsive interface:** designed for mobile and desktop, with dark and light themes.
-- **Two interface languages:** the panel opens in English by default. Use the language control to switch to Persian; the selection is remembered in that browser.
-
 ## After installation
 
 Open the ServerCore terminal menu:
@@ -102,15 +108,16 @@ sudo servercore
 | 6. Change Security Path | Change the private URL path |
 | 7. Uninstall ServerCore | Remove ServerCore and its services |
 | 8. Exit | Close the menu |
-
-**Updating an existing server:** run the menu command above and select **1 — Update**. Do not run the fresh-install command on a server that already has ServerCore installed.
+| 9. Signed Release | Install a verified release tag |
 
 ## Telegram notifications
 
 1. Open the ServerCore panel.
-2. Go to **Notifications → Telegram Bot**.
+2. Go to **Notifications → Telegram**.
 3. Enter your bot token and numeric Telegram user ID.
 4. Start your bot in Telegram, save the settings and send a test message.
+
+Set separate CPU, RAM and disk thresholds, choose recovery and login alerts, and schedule a daily report in UTC. Including the private panel URL in messages is optional and disabled by default.
 
 Developer Telegram: [@Amiri04Bot](https://t.me/Amiri04Bot)
 
@@ -139,7 +146,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v1.1.9**
+**ServerCore · v2.0.0-dev**
 
 Built to make Linux server monitoring and management simpler.
 

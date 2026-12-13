@@ -84,6 +84,8 @@ progress{width:100%;height:14px}
  .ranges button{flex:1;padding:7px 3px;gap:4px;font-size:12px;min-width:0}
  .ranges button:first-child{flex:1.55}
 }
+.social{justify-content:flex-start;gap:14px;padding:13px}
+[dir=rtl] .social{justify-content:flex-end}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -142,7 +144,9 @@ function nav(i,mode=''){
  const k=routes[i]
  return `<a href="#${k}" class="${page===k?'active ':''}${mode}">${icon(k)}${titles()[i]}</a>`
 }
-const extra=()=>`<a href="https://github.com/Amiri04NG/servercore" rel="noreferrer">GitHub</a><a href="https://t.me/Amiri04Bot" rel="noreferrer">Telegram</a>${button('logout',icon('out')+t('Sign out','خروج'),'')}<small dir="ltr">v__SERVERCORE_VERSION__</small>`
+const githubMark='<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.6-1.3-1.6-.7-.5.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.7 2.2 3.3 1.6.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.3.8 1 .8 2v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z"/></svg>'
+const telegramMark='<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.5" fill="#229ED9"/><path fill="white" d="M5.2 11.6 18 6.5c.8-.3 1.1.1 1 .8l-1.9 10.1c-.1.8-.6 1-1.2.6l-4.4-3.2c-.5-.4-.4-.7 0-1.1l4.4-4.1c.3-.3.1-.5-.2-.3l-6.1 3.9c-.4.3-.8.4-1.4.2l-3-.9c-.7-.2-.7-.6 0-.9Z"/></svg>'
+const extra=()=>`<a href="https://github.com/Amiri04NG/servercore" target="_blank" rel="noopener noreferrer" dir="ltr" class="social">${githubMark}GitHub</a><a href="https://t.me/Amiri04Bot" target="_blank" rel="noopener noreferrer" dir="ltr" class="social">${telegramMark}Telegram</a>${button('logout',icon('out')+t('Sign out','خروج'),'')}<small dir="ltr">v__SERVERCORE_VERSION__</small>`
 function frame(){
  document.documentElement.lang=fa?'fa':'en'
  document.documentElement.dir=fa?'rtl':'ltr'
@@ -156,7 +160,7 @@ function spark(key,color){
  if(data.length<2)return ''
  const low=Math.min(...data),span=Math.max(2,Math.max(...data)-low)
  const pts=data.map((n,i)=>`${i*160/(data.length-1)},${44-36*(n-low)/span}`).join(' ')
- return `<svg viewBox="0 0 160 52" preserveAspectRatio="none"><polygon points="0,52 ${pts} 160,52" fill="${color}" opacity=".09"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`
+ return `<svg viewBox="0 0 160 52" preserveAspectRatio="none"><defs><linearGradient id="spark-${key}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".26"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><polygon points="0,52 ${pts} 160,52" fill="url(#spark-${key})"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`
 }
 function metrics(){
  const sub=[d.cores+' vCPU',fmt(d.ram_used)+' / '+fmt(d.ram_total)+' GiB',fmt(d.disk_used)+' / '+fmt(d.disk_total)+' GiB']
@@ -198,20 +202,44 @@ function draw(cursor){
  ctx.textAlign='center'
  const ticks=w<400&&hours===0?2:w<450?3:6
  for(let j=0;j<=ticks;j++)ctx.fillText(label(start+span*j/ticks),x(j/ticks),h-4)
- keys.forEach((k,i)=>{
-  if(hidden.has(i))return
-  ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=color(colors[i])
+ // Close each area independently so an outage leaves a visible gap.
+ const gap=hours===0?5:Math.max(150,hours*3600/100)
+ const traces=[]
+ for(const [i,k] of keys.entries()){
+  if(hidden.has(i))continue
+  const ink=color(colors[i]),stroke=new Path2D(),area=new Path2D()
+  let lastX,top=y(0)
   points.forEach((p,j)=>{
-   const a=x((p.t-start)/span),b=y(p[k])
-   if(!j||p.t-points[j-1].t>(hours===0?5:Math.max(150,hours*3600/100)))ctx.moveTo(a,b)
-   else ctx.lineTo(a,b)
+   const px=x((p.t-start)/span),py=y(p[k])
+   if(!j||p.t-points[j-1].t>gap){
+    if(j){area.lineTo(lastX,y(0));area.closePath()}
+    stroke.moveTo(px,py)
+    area.moveTo(px,y(0))
+   }else stroke.lineTo(px,py)
+   area.lineTo(px,py)
+   top=Math.min(top,py)
+   lastX=px
   })
-  ctx.stroke()
-  if(hours===0){
-   ctx.fillStyle=color(colors[i])
-   ctx.beginPath();ctx.arc(x(1),y(points.at(-1)[k]),3.2,0,Math.PI*2);ctx.fill()
+  area.lineTo(lastX,y(0));area.closePath()
+  const fade=ctx.createLinearGradient(0,top,0,Math.min(y(0),top+h*.42)+.01)
+  fade.addColorStop(0,ink+(light?'32':'42'))
+  fade.addColorStop(.42,ink+(light?'16':'1f'))
+  fade.addColorStop(1,ink+'00')
+  ctx.fillStyle=fade
+  ctx.fill(area)
+  traces.push({stroke,ink,k})
+ }
+ // Paint all outlines last so overlapping fills cannot dim another series.
+ ctx.lineWidth=2
+ ctx.lineJoin='round'
+ for(const {stroke,ink,k} of traces){
+  ctx.strokeStyle=ink
+  ctx.stroke(stroke)
+  if(hours===0||points.length===1){
+   ctx.fillStyle=ink
+   ctx.beginPath();ctx.arc(x(hours===0?1:0),y(points.at(-1)[k]),3.2,0,Math.PI*2);ctx.fill()
   }
- })
+ }
  if(cursor!=null){
   const n=start+(cursor-42)/(w-64)*span
   const p=points.reduce((a,b)=>Math.abs(a.t-n)<Math.abs(b.t-n)?a:b)
