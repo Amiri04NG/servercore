@@ -75,6 +75,15 @@ progress{width:100%;height:14px}
  .alert{font-size:13px;padding:14px}.legend button{font-size:12px}
  th,td{font-size:12px;padding:10px 4px}.card{border-radius:12px}
 }
+.ranges{max-width:100%;flex-wrap:wrap}
+.ranges button:first-child{color:var(--green)}
+.ranges button:first-child.active{color:var(--bg)}
+.ranges button:first-child::before{content:"";background:currentColor;width:7px;height:7px;border-radius:50%}
+@media(max-width:780px){
+ .ranges{width:100%;gap:1px}
+ .ranges button{flex:1;padding:7px 3px;gap:4px;font-size:12px;min-width:0}
+ .ranges button:first-child{flex:1.55}
+}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -126,7 +135,7 @@ async function api(url,data){
  return v
 }
 const v2=(url,data)=>api('v2/'+url,data)
-let page='home',hours=24,sort='cpu',d={},series=[],hidden=new Set(),revision=0
+let page='home',hours=0,sort='cpu',d={},series=[],hidden=new Set(),revision=0
 const keys=['cpu','ram','disk'],colors=['var(--green)','var(--blue)','var(--gold)']
 const names=()=>['CPU','RAM',t('Disk','دیسک')]
 function nav(i,mode=''){
@@ -154,12 +163,22 @@ function metrics(){
  return `<div class="grid">${keys.map((k,i)=>`<div class="card metric"><h3 class="row">${icon(k)}${names()[i]}</h3><strong style="color:${colors[i]}">${fmt(d[k],0)}%</strong><small dir="ltr">${sub[i]}</small>${spark(k,colors[i])}</div>`).join('')}</div>`
 }
 function tabs(items,current,prefix){
- return `<div class="tabs" dir="ltr">${items.map(([id,n])=>button(prefix+id,n,current===id?'active':'')).join('')}</div>`
+ return `<div class="tabs ${prefix==='range-'?'ranges':''}" dir="ltr">${items.map(([id,n])=>button(prefix+id,n,current===id?'active':'')).join('')}</div>`
 }
 function chart(){
- return `<section class="card stack"><div class="split"><h2>${t('Resource History','تاریخچه مصرف')}</h2>${tabs([[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],hours,'range-')}</div>
+ return `<section class="card stack"><div class="split"><h2>${t('Resource History','تاریخچه مصرف')}</h2>${tabs([[0,t('Live','زنده')],[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],hours,'range-')}</div>
+ ${hours===0?`<small class="green">${t('Last 2 minutes · every 2 seconds','۲ دقیقهٔ اخیر · هر ۲ ثانیه')} · <bdi>${clock(d.t)}</bdi></small>`:''}
  <canvas class="chart" aria-label="CPU RAM Disk"></canvas><div class="row legend">${keys.map((k,i)=>button('series-'+i,`<span style="color:${colors[i]};opacity:${hidden.has(i)?.45:1}">● ${names()[i]} ${fmt(stats[k]?.[1])}%</span>`,'')).join('')}</div>
  <small id="tip" dir="ltr" style="text-align:center">${points.length<2?t('Collecting samples…','در حال جمع‌آوری نمونه‌ها…'):t('Touch chart for details','برای جزئیات نمودار را لمس کن')}</small></section>`
+}
+const clock=n=>new Date(n*1000).toLocaleTimeString('en-GB',{hour12:false})
+function liveHistory(rows){
+ const stats={}
+ for(const k of keys){
+  const values=rows.map(p=>p[k])
+  stats[k]=values.length?[Math.min(...values),values.reduce((a,b)=>a+b,0)/values.length,Math.max(...values)]:[null,null,null]
+ }
+ return {points:rows,stats}
 }
 let points=[],stats={}
 function draw(cursor){
@@ -174,27 +193,31 @@ function draw(cursor){
   ctx.fillText(i+'%',2,y(i)+4);ctx.beginPath();ctx.moveTo(x(0),y(i));ctx.lineTo(w-4,y(i));ctx.stroke()
  }
  if(!points.length)return
- const end=points.at(-1).t,start=points[0].t,span=end-start||1
- const label=n=>new Date(n*1000).toLocaleString('en-GB',span>86400?{month:'short',day:'numeric'}:{hour:'2-digit',minute:'2-digit'})
+ const end=points.at(-1).t,start=hours===0?end-d.window:points[0].t,span=end-start||1
+ const label=n=>hours===0?clock(n):new Date(n*1000).toLocaleString('en-GB',span>86400?{month:'short',day:'numeric'}:{hour:'2-digit',minute:'2-digit'})
  ctx.textAlign='center'
- const ticks=w<450?3:6
+ const ticks=w<400&&hours===0?2:w<450?3:6
  for(let j=0;j<=ticks;j++)ctx.fillText(label(start+span*j/ticks),x(j/ticks),h-4)
  keys.forEach((k,i)=>{
   if(hidden.has(i))return
   ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=color(colors[i])
   points.forEach((p,j)=>{
    const a=x((p.t-start)/span),b=y(p[k])
-   if(!j||p.t-points[j-1].t>Math.max(150,hours*3600/100))ctx.moveTo(a,b)
+   if(!j||p.t-points[j-1].t>(hours===0?5:Math.max(150,hours*3600/100)))ctx.moveTo(a,b)
    else ctx.lineTo(a,b)
   })
   ctx.stroke()
+  if(hours===0){
+   ctx.fillStyle=color(colors[i])
+   ctx.beginPath();ctx.arc(x(1),y(points.at(-1)[k]),3.2,0,Math.PI*2);ctx.fill()
+  }
  })
  if(cursor!=null){
   const n=start+(cursor-42)/(w-64)*span
   const p=points.reduce((a,b)=>Math.abs(a.t-n)<Math.abs(b.t-n)?a:b)
   const xx=x((p.t-start)/span)
   ctx.strokeStyle=color('var(--muted)');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,10);ctx.lineTo(xx,h-26);ctx.stroke()
-  $('#tip').textContent=stamp(p.t)+' · '+keys.map((k,i)=>names()[i]+' '+fmt(p[k])+'%').join(' · ')
+  $('#tip').textContent=(hours===0?clock(p.t):stamp(p.t))+' · '+keys.map((k,i)=>names()[i]+' '+fmt(p[k])+'%').join(' · ')
  }
  c.onpointermove=c.onpointerdown=e=>draw(e.clientX-c.getBoundingClientRect().left)
 }
@@ -214,7 +237,7 @@ function overview(){
  ${chart()}${processes()}
  ${card(t('Server information','اطلاعات سرور'),line('IP',esc(d.ip))+line('OS',esc(d.os))+line('TLS',d.ssl_days==null?'—':d.ssl_days+t(' days',' روز'))+line(t('Free disk','فضای آزاد'),size(d.disk_free))) }`
 }
-let limits={},config={},scanTimer
+let limits={},config={},scanTimer,rangeCache,refreshBusy=false,loading=false
 function storage(s){
  const {days,growth}=d.trend
  const labels={Logs:t('Logs','لاگ‌ها'),Web:t('Websites','سایت‌ها'),Backups:t('Backups','پشتیبان‌ها'),MySQL:'MySQL',Other:t('Other visible files','سایر فایل‌های قابل‌مشاهده')}
@@ -266,6 +289,7 @@ function updates(u){
  card(t('Release notes','تغییرات نسخه'),`<pre>${esc(r.notes||'—')}</pre>`)
 }
 async function render(quiet=false){
+ loading=true
  const id=++revision
  clearTimeout(scanTimer)
  let k=location.hash.slice(1)
@@ -275,16 +299,19 @@ async function render(quiet=false){
  try{
   let body=''
   if(['home','history','storage'].includes(page)){
-   const [status,h,p]=await Promise.all([api('status'),page==='storage'?v2('storage'):v2('history?hours='+hours),v2('preferences')])
+   const useCache=quiet&&rangeCache?.hours===hours&&Date.now()-rangeCache.time<30000
+   const range=page==='storage'?v2('storage'):hours===0?null:useCache?rangeCache.data:v2('history?hours='+hours)
+   const [status,h,p]=await Promise.all([api('status?live=1'),range,
+     quiet&&limits.cpu_limit?{prefs:limits}:v2('preferences')])
    if(id!==revision)return
    d=status;limits=p.prefs;series=status.history
    if(page==='storage'){
     body=storage(h)
     if(h.running)scanTimer=setTimeout(()=>render(true),2200)
    }else{
-    points=h.points;stats=h.stats
-    if(hours===1&&series.length>points.length&&series[0].t<=points[0]?.t+60)points=series
-    if(points.length<2&&series.length>1)points=series
+    if(hours!==0&&!useCache)rangeCache={hours,time:Date.now(),data:h}
+    const selected=hours===0?liveHistory(series):h
+    points=selected.points;stats=selected.stats
     body=page==='home'?overview():chart()+card(t('Summary','خلاصه'),table(['',t('Min','کمترین'),t('Average','میانگین'),t('Peak','بیشترین')],keys.map((k,i)=>[names()[i],...stats[k].map(n=>n==null?'—':fmt(n)+'%')])))
    }
   }else if(page==='updates'){
@@ -296,9 +323,14 @@ async function render(quiet=false){
    if(id!==revision)return
    limits=prefs.prefs;body=page==='security'?security(data):alerts(prefs,data)
   }
+  const previous=quiet?$('.chart'):null
+  const focused=quiet?document.activeElement?.dataset?.do:null
   view.innerHTML=`<h1 class="mobile">${heading()}</h1>`+body
+  if(previous&&$('.chart'))$('.chart').replaceWith(previous)
+  if(focused)document.querySelector('[data-do="'+focused+'"]')?.focus({preventScroll:true})
   draw()
  }catch(e){if(id===revision)view.innerHTML=card(t('Data unavailable','داده در دسترس نیست'),esc(e.message)+button('retry',t('Retry','تلاش دوباره')))}
+ finally{if(id===revision)loading=false}
 }
 function dialog(content){
  sheet.innerHTML=`<div class="stack">${content}${button('close',t('Close','بستن'))}</div>`
@@ -363,6 +395,12 @@ document.addEventListener('click',async e=>{
 })
 sheet.onclose=()=>{sheet.innerHTML=''}
 window.onhashchange=()=>{sheet.close();window.scrollTo(0,0);render()}
-setInterval(()=>{if(!document.hidden&&!sheet.open&&['home','history'].includes(page))render(true)},10000)
+async function refresh(){
+ if(document.hidden||sheet.open||loading||refreshBusy||!['home','history'].includes(page))return
+ refreshBusy=true
+ try{await render(true)}finally{refreshBusy=false}
+}
+setInterval(refresh,2000)
+document.addEventListener('visibilitychange',refresh)
 render()
 </script></body></html>

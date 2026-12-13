@@ -12,7 +12,9 @@ STATE=Path(os.environ.get('SERVERCORE_STATE_DIR',os.environ.get('STATE_DIRECTORY
 STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
 CFG=STATE/'config.json'
 ADMIN_SOCKET=os.environ.get('SERVERCORE_ADMIN_SOCKET','/run/servercore-admin.sock')
-lock=threading.Lock(); history=collections.deque(maxlen=721); current={}; prev=None; cpu_ema=None
+SAMPLE_SECONDS = 2
+LIVE_SECONDS = 120
+lock=threading.Lock(); history=collections.deque(maxlen=3600//SAMPLE_SECONDS+1); current={}; prev=None; cpu_ema=None
 def config():
     with lock:
         try: return json.loads(CFG.read_text())
@@ -69,10 +71,15 @@ def sample():
     with lock:
         current.update(d); history.append({k:d[k] for k in ('t','cpu','ram','disk')})
 def sampler():
+    deadline = time.monotonic()
     while True:
         try: sample()
         except Exception: print('Sampling failed',flush=True)
-        time.sleep(5)
+        deadline += SAMPLE_SECONDS
+        now = time.monotonic()
+        if deadline <= now:
+            deadline = now + SAMPLE_SECONDS
+        time.sleep(deadline-now)
 def snapshot():
     with lock:
         return dict(current)
@@ -95,8 +102,21 @@ class Handler(BaseHTTPRequestHandler):
             except OSError: version='dev'
             page=page.replace('__SERVERCORE_VERSION__',version)
             return self.reply(200,page.encode('utf-8'),'text/html; charset=utf-8')
-        if self.path=='/api/status':
-            with lock: d=dict(current);d['history']=list(history)
+        if self.path in ('/api/status','/api/status?live=1'):
+            with lock:
+                d=dict(current)
+                if self.path.endswith('?live=1'):
+                    # Keep frequent mobile responses independent of the full hour.
+                    cutoff=d.get('t',0)-LIVE_SECONDS
+                    recent=[]
+                    for point in reversed(history):
+                        if point['t']<cutoff:
+                            break
+                        recent.append(point)
+                    d['history']=recent[::-1]
+                    d['window']=LIVE_SECONDS
+                else:
+                    d['history']=list(history)
             return self.reply(200,d) if 't' in d and time.time()-d['t']<20 else self.reply(503,{'error':'Waiting for fresh data'})
         if self.path=='/api/config':
             c=config();return self.reply(200,{'uid':c.get('uid',''),'configured':bool(c.get('token'))})

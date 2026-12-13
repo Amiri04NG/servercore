@@ -61,7 +61,7 @@ class Features:
         self.public_ip = ''
         self.proc = monitor.Processes()
         self.batch = []
-        self.last_proc = self.last_trend = self.last_scan = 0
+        self.last_trend = self.last_scan = 0
         self.trend = dict(days=None,growth=None)
         self.processes = {}
         self.boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
@@ -71,11 +71,9 @@ class Features:
             self.db.record(self.batch)
             self.batch = []
         self.batch.append(d)
-        if len(self.batch)==1 or len(self.batch)%6==0:
+        if len(self.batch)==1 or len(self.batch)%15==0:
             self.db.record(self.batch)
-        if d['t']-self.last_proc>9:
-            self.processes = self.proc.sample()
-            self.last_proc = d['t']
+        self.processes = self.proc.sample()
         if d['t']-self.last_trend>60:
             self.trend = self.db.forecast(d['disk_free'])
             self.last_trend = d['t']

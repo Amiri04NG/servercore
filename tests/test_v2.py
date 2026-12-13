@@ -112,6 +112,7 @@ class Integration(unittest.TestCase):
         module=importlib.util.module_from_spec(spec)
         with patch.dict(os.environ,SERVERCORE_STATE_DIR=cls.tmp.name),patch('socket.getaddrinfo',side_effect=OSError):
             spec.loader.exec_module(module)
+        cls.panel=module
         module.sample()
         cls.http=module.ThreadingHTTPServer(('127.0.0.1',0),module.AuthHandler)
         threading.Thread(target=cls.http.serve_forever,daemon=True).start()
@@ -136,6 +137,25 @@ class Integration(unittest.TestCase):
         if path.startswith('/api/'):
             return json.loads(body)
         return body
+
+    def test_live_window(self):
+        panel=self.panel
+        self.call('/api/status?live=1',status=401)
+        session=self.call('/api/login',dict(password='test'))
+        now=time.time()
+        rows=[metric(now-i) for i in range(3600,-1,-2)]
+        with patch.object(panel,'history',rows),patch.object(panel,'current',rows[-1]):
+            live=self.call('/api/status?live=1',cookie=session)
+            self.assertEqual(live['window'],120)
+            self.assertEqual(live['history'],rows[-61:])
+            self.assertEqual(len(self.call('/api/status',cookie=session)['history']),1801)
+
+    def test_sampling_interval(self):
+        panel=self.panel
+        with patch.object(panel,'sample'),patch.object(panel.time,'monotonic',side_effect=[0,.1]),patch.object(panel.time,'sleep',side_effect=StopIteration) as sleep:
+            with self.assertRaises(StopIteration):
+                panel.sampler()
+            sleep.assert_called_once_with(1.9)
 
     def test_protected_panel(self):
         self.call('/api/v2/history',status=401)
