@@ -6,7 +6,7 @@
 
 </div>
 
-> **2.0.0-dev** · The main installer now includes the V2 dashboard, 30-day history, storage analysis, optional TOTP and Telegram reports. Test on a fresh VPS first. V2 updates require a trusted signing key. [Details](V2.md)
+> **2.0.0-dev** · The main installer now includes the V2 dashboard, 30-day history, storage analysis, optional TOTP and Telegram reports. Test on a fresh VPS first. Terminal option 1 installs main after confirmation without release signature verification. Option 9 and web updates require a trusted signing key. [Details](V2.md)
 
 ## Install
 

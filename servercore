@@ -46,6 +46,9 @@ LOGO
         printf '\033[1;96m'
     fi
     printf 'v%s' "$version"
+    local revision
+    revision="$(git -C "$APP_DIR" rev-parse --short=10 --verify refs/servercore/applied 2>/dev/null || true)"
+    if [[ -n "$revision" ]]; then printf ' · main %s' "$revision"; fi
     if (( color_enabled )); then
         printf '\033[0m'
         printf '\033[90m'
@@ -81,13 +84,14 @@ show_menu() {
     if [[ -t 1 && "${TERM:-}" != "dumb" && -z "${NO_COLOR:-}" ]]; then
         color_enabled=1
     fi
-    menu_item 1 'Update' 'install latest release' "$color_enabled"
+    menu_item 1 'Update' 'GitHub main · latest changes' "$color_enabled"
     menu_item 2 'Login Information' 'panel URL and password' "$color_enabled"
     menu_item 3 'Change Password' 'set a new password' "$color_enabled"
     menu_item 4 'SSL Manager' 'renew SSL / change domain' "$color_enabled"
     menu_item 5 'Change Panel Port' 'change listening port' "$color_enabled"
     menu_item 6 'Change Security Path' 'change private URL path' "$color_enabled"
     menu_item 7 'Uninstall ServerCore' 'remove panel and services' "$color_enabled"
+    menu_item 9 'Signed Release' 'install verified tag' "$color_enabled"
     menu_item 8 'Exit' '' "$color_enabled"
 }
 
@@ -217,7 +221,7 @@ PY
 
 update_panel() {
     local tag
-    echo "V2 accepts only signed stable releases. Check Updates in the panel for release notes."
+    echo "Signed releases require a trusted signing key. Check Updates in the panel for release notes."
     read -r -p "Release tag (empty to cancel): " tag
     [[ -n "$tag" ]] || return 0
     /usr/bin/python3 "$APP_DIR/upgrade.py" "$tag"
@@ -254,6 +258,11 @@ while true; do
     read_menu_choice
     case "$choice" in
         1)
+            /usr/bin/python3 -B "$APP_DIR/upgrade.py" --main || echo "Main update stopped."
+            pause
+            exec /usr/local/bin/ServerCore
+            ;;
+        9)
             update_panel || echo "Update failed. Check the messages above."
             pause
             ;;
