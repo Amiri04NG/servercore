@@ -748,6 +748,27 @@ def expire(data):
 
 def handle(request):
     op = request.get("op")
+    if op == "usage":
+        groups = {}
+        for label, path in (("MySQL","/var/lib/mysql"), ("Logs","/var/log"),
+                            ("Web","/var/www"), ("Backups","/var/backups")):
+            try:
+                if Path(path).is_symlink() or os.stat(path).st_dev != os.stat("/").st_dev:
+                    continue
+                groups[label] = int(run("/usr/bin/du", "-sx", "-B1", "--", path,
+                                        timeout=4).split()[0]) / 1024**3
+            except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError):
+                continue
+        return {"groups": groups}
+    if op == "install":
+        from upgrade import validate
+        tag = request.get("tag")
+        validate(tag)
+        if state().get("pending"):
+            raise ValueError("Confirm pending access settings first")
+        run("/usr/bin/systemd-run", "--collect", "--unit=servercore-update",
+            "--property=UMask=0077", "/usr/bin/python3", "/opt/servercore/upgrade.py", tag)
+        return {"ok": True}
     if op == "set-password":
         password = request.get("password")
         expected_salt = request.get("expected_salt")

@@ -1,0 +1,286 @@
+"""Authenticated panel operations. No elevated filesystem privileges."""
+import base64
+import collections
+import datetime
+import email.utils
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import secrets
+import struct
+import threading
+import time
+from pathlib import Path
+from urllib.parse import parse_qs
+
+import monitor
+
+
+def totp(secret,counter):
+    digest = hmac.digest(base64.b32decode(secret),struct.pack('>Q',counter),'sha1')
+    start = digest[-1]&15
+    value = int.from_bytes(digest[start:start+4],'big')&0x7fffffff
+    return f'{value%1000000:06d}'
+
+
+def code_hash(code):
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+def consume(factor,code):
+    if not isinstance(code,str) or not code.isascii() or not code:
+        return False
+    if code_hash(code) in factor['codes']:
+        factor['codes'].remove(code_hash(code))
+        return True
+    now = int(time.time()/30)
+    for step in (now,now-1,now+1):
+        if step>factor.get('last',0) and hmac.compare_digest(totp(factor['secret'],step),code):
+            factor['last'] = step
+            return True
+    return False
+
+
+class Features:
+    def __init__(self,state,base,admin):
+        self.db = monitor.Store(state/'metrics.sqlite3')
+        self.prefs = monitor.preferences(self.db.get('prefs',{}))
+        self.version = (base/'VERSION').read_text().strip() if (base/'VERSION').exists() else 'dev'
+        self.admin = admin
+        self.enroll = {}
+        self.clients = {}
+        self.todo = collections.deque(maxlen=50)
+        self.inspection = {}
+        self.storage_lock = threading.Lock()
+        self.release_lock = threading.Lock()
+        self.ssl_days = None
+        self.url = ''
+        self.public_ip = ''
+        self.proc = monitor.Processes()
+        self.batch = []
+        self.last_proc = self.last_trend = self.last_scan = 0
+        self.trend = dict(days=None,growth=None)
+        self.processes = {}
+        self.boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+
+    def sample(self,d):
+        if self.batch and self.batch[0]['t']//60!=d['t']//60:
+            self.db.record(self.batch)
+            self.batch = []
+        self.batch.append(d)
+        if len(self.batch)==1 or len(self.batch)%6==0:
+            self.db.record(self.batch)
+        if d['t']-self.last_proc>9:
+            self.processes = self.proc.sample()
+            self.last_proc = d['t']
+        if d['t']-self.last_trend>60:
+            self.trend = self.db.forecast(d['disk_free'])
+            self.last_trend = d['t']
+        if self.public_ip:
+            d['ip'] = self.public_ip
+        d.update(processes=self.processes,trend=self.trend,ssl_days=self.ssl_days,
+                 country=self.prefs['country'] or monitor.country(d['ip']))
+
+    def client(self,handler):
+        ip = handler.headers.get('X-Forwarded-For','').split(',')[-1].strip()
+        try:
+            ip = str(ipaddress.ip_address(ip))
+        except ValueError:
+            ip = handler.client_address[0]
+        agent = handler.headers.get('User-Agent','')[:500]
+        device = next((k for k in ('Android','iPhone','iPad','Windows','Macintosh','Linux') if k in agent),'—')
+        browser = next((k for k in ('Edg','Firefox','Chrome','Safari') if k+'/' in agent),'—')
+        return dict(ip=ip,device=device,browser=browser,country=monitor.country(ip),t=time.time())
+
+    def audit(self,kind,client):
+        msg = ' · '.join(client[k] for k in ('ip','country','device','browser') if client[k])
+        self.db.event(kind,msg)
+        if self.prefs[kind]:
+            self.todo.append((kind,msg))
+
+    def check(self,code):
+        factor = self.db.get('factor')
+        if not factor:
+            return True
+        if consume(factor,code):
+            self.db.put('factor',factor)
+            return True
+        return False
+
+    def security(self,sid,sessions):
+        self.clients = {k:v for k,v in self.clients.items() if k in sessions}
+        return dict(enabled=bool(self.db.get('factor')),events=self.db.events(True),
+                    clients=[dict(v,current=k==sid) for k,v in self.clients.items()])
+
+    def factor(self,sid,sessions,op,code):
+        if op=='start':
+            if self.db.get('factor'):
+                raise ValueError('Already enabled')
+            secret = base64.b32encode(secrets.token_bytes(20)).decode()
+            self.enroll = {sid:(time.time()+300,secret)}
+            return dict(secret=secret)
+        if op=='enable':
+            until,secret = self.enroll.get(sid,(0,''))
+            factor = dict(secret=secret,codes=[])
+            if until<time.time() or not consume(factor,code):
+                raise ValueError('Invalid or expired code')
+            codes = [secrets.token_hex(8) for _ in range(8)]
+            factor['codes'] = list(map(code_hash,codes))
+            self.db.put('factor',factor)
+        elif op=='disable':
+            if not self.db.get('factor') or not self.check(code):
+                raise ValueError('Invalid code')
+            self.db.put('factor',None)
+        elif op!='revoke':
+            raise ValueError('Unknown action')
+        self.enroll.clear()
+        for other in list(sessions):
+            if other!=sid:
+                del sessions[other]
+        return dict(ok=True,codes=codes if op=='enable' else [])
+
+    def storage(self):
+        try:
+            data = monitor.scan()
+            try:
+                totals = self.admin({'op':'usage'},25)
+                data['groups'].update(totals['groups'])
+                data['verified'] = list(totals['groups'])
+            except (OSError,ValueError,KeyError):
+                pass
+            self.inspection = data
+        finally:
+            self.storage_lock.release()
+
+    def scan(self):
+        if time.time()-self.last_scan<60 or not self.storage_lock.acquire(False):
+            raise ValueError('Scan in progress or started within the last minute')
+        self.last_scan = time.time()
+        threading.Thread(target=self.storage,daemon=True).start()
+        return dict(ok=True)
+
+    def releases(self,refresh=False):
+        if refresh and self.release_lock.acquire(False):
+            try:
+                old = self.db.get('release',{})
+                if time.time()-old.get('checked',0)>60:
+                    try:
+                        data = monitor.release(self.version)
+                    except Exception:
+                        data = dict(error='Release feed unavailable or no stable release',checked=time.time())
+                    self.db.put('release',data)
+            finally:
+                self.release_lock.release()
+        result = self.db.get('release',{})
+        if result.get('tag'):
+            result['available'] = monitor.newer(result['tag'],self.version)
+        return dict(release=result,version=self.version,
+                    trusted=Path('/etc/servercore/release-signers').is_file(),
+                    status=Path('/run/servercore-update.status').read_text()[:100]
+                    if Path('/run/servercore-update.status').is_file() else '')
+
+    def post(self,path,data):
+        if path=='preferences':
+            prefs = monitor.preferences(data)
+            self.db.put('prefs',prefs)
+            self.prefs = prefs
+            return prefs
+        if path=='scan':
+            return self.scan()
+        if path=='refresh':
+            return self.releases(True)
+        raise ValueError('Unknown action')
+
+    def get(self,path,query):
+        if path=='history':
+            return self.db.history(int(parse_qs(query).get('hours',['24'])[0]))
+        if path=='preferences':
+            return dict(prefs=self.prefs,events=self.db.events())
+        if path=='storage':
+            return dict(self.inspection,running=self.storage_lock.locked())
+        if path=='updates':
+            return self.releases()
+        raise ValueError('Unknown section')
+
+    def alerts(self,current,config,send):
+        next_ssl = next_release = 0
+        last = {}
+        while True:
+            try:
+                now = time.time()
+                if self.url and not self.public_ip and now>=next_ssl-3590:
+                    try:
+                        import socket
+                        from urllib.parse import urlsplit
+                        if self.url:
+                            address = socket.gethostbyname(urlsplit(self.url).hostname)
+                            if ipaddress.ip_address(address).is_global:
+                                self.public_ip = address
+                    except (OSError,ValueError):
+                        pass
+                if now>=next_ssl:
+                    next_ssl = now+300
+                    try:
+                        info = self.admin({'op':'status'},6)
+                        self.url = info['url']
+                        self.ssl_days = -1 if info['expiry']=='Unknown' else int(
+                            (email.utils.parsedate_to_datetime(info['expiry']).timestamp()-now)//86400)
+                        next_ssl = now+3600
+                    except (OSError,ValueError,KeyError,TypeError):
+                        self.ssl_days = None
+                if now>=next_release:
+                    next_release = now+6*3600
+                    self.releases(True)
+                c,d = config(),current()
+                if d and now-d['t']<30:
+                    self.evaluate(c,d,send,now,last)
+            except Exception:
+                print('Notification check failed',flush=True)
+            time.sleep(10)
+
+    def evaluate(self,c,d,send,now,last):
+        prefs = self.prefs
+        ready = bool(c.get('token') and c.get('uid'))
+        def emit(key,kind,message):
+            if now-last.get(key,0)<60:
+                return False
+            last[key] = now
+            self.db.event(kind,message)
+            if ready:
+                url = self.url if prefs['panel_link'] else ''
+                try:
+                    send(c,'ServerCore · '+d['hostname']+'\n'+message,url)
+                except ValueError:
+                    self.db.event('error','Telegram delivery failed')
+                    return False
+            return True
+        while self.todo:
+            kind,msg = self.todo.popleft()
+            if ready and prefs[kind]:
+                emit(kind,'notice',kind+' · '+msg)
+        for k in ('cpu','ram','disk','ssl'):
+            value = self.ssl_days if k=='ssl' else d[k]
+            if not prefs[k] or value is None:
+                continue
+            old = self.db.get('active_'+k,False)
+            limit = prefs.get(k+'_limit',0)
+            target = value<=7 if k=='ssl' else value>=limit-(5 if old else 0)
+            if old!=target:
+                msg = ('⚠ ' if target else '✓ Recovered · ')+k.upper()+f' {value:.1f}'+(' days' if k=='ssl' else '%')
+                if (not target and not prefs['recovery']) or emit(k,'alert' if target else 'recovered',msg):
+                    self.db.put('active_'+k,target)
+        boot = self.db.get('boot')
+        if boot!=self.boot and (not boot or not prefs['reboot'] or emit('boot','notice','Server restarted')):
+            self.db.put('boot',self.boot)
+        release = self.releases()['release']
+        if prefs['update'] and release.get('available') and self.db.get('announced')!=release['tag']:
+            if emit('version','notice','Update available · '+release['tag']):
+                self.db.put('announced',release['tag'])
+        utc = datetime.datetime.fromtimestamp(now,datetime.timezone.utc)
+        day = utc.date().isoformat()
+        if ready and prefs['daily'] and utc.strftime('%H:%M')>=prefs['hour'] and self.db.get('sent')!=day:
+            if emit('report','daily',monitor.report(self.db,d,self.ssl_days,self.version)):
+                self.db.put('sent',day)

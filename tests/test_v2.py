@@ -1,0 +1,158 @@
+import base64
+import hashlib
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch, Mock
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+import monitor
+import features
+import upgrade
+
+
+def metric(t,cpu=20,used=1):
+    return dict(t=t,cpu=cpu,ram=30,disk=40,disk_used=used,disk_free=10,
+                hostname='test',uptime=100)
+
+
+class Monitoring(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.v=features.Features(self.root,ROOT,Mock())
+        self.db=self.v.db
+
+    def test_retention_and_stats(self):
+        now=time.time()
+        self.db.record([metric(now-31*86400)])
+        self.db.record([metric(now,10),metric(now,40)])
+        self.db.record([metric(now-120,70)])
+        reopened=monitor.Store(self.db.path)
+        self.assertEqual(reopened.history(24)['stats']['cpu'],[10,40,70])
+        with reopened.db() as db:
+            self.assertEqual(db.execute('select count(*) from samples').fetchone()[0],2)
+        with self.assertRaises(ValueError):
+            reopened.history(10000)
+
+    def test_trend(self):
+        self.assertIsNone(self.db.forecast(10)['days'])
+        for i in range(50):
+            self.db.record([metric(time.time()-(50-i)*3600,used=1+i/24)])
+        self.assertAlmostEqual(self.db.forecast(10)['days'],10,places=3)
+
+    def test_preferences(self):
+        for bad in [dict(cpu_limit=101),dict(hour='33:32'),dict(ttl=1),dict(daily=1)]:
+            with self.assertRaises(ValueError):
+                monitor.preferences(bad)
+
+    def test_alert_dedup_recovery_and_daily(self):
+        sent=[]
+        self.v.prefs.update(daily=True,hour='00:00')
+        now=time.time()
+        state={}
+        for i,cpu in enumerate([99,98,76,72,72]):
+            self.v.evaluate(dict(token='test',uid='1'),metric(now,cpu),
+                            lambda c,msg,url:sent.append(msg),now+70*i,state)
+        self.assertEqual(len(sent),3)
+        self.assertIn('Daily report',sent[1])
+        self.assertIn('Recovered',sent[2])
+
+    def test_scan_skips_links(self):
+        (self.root/'file').write_bytes(b'x'*8192)
+        (self.root/'link').symlink_to('/')
+        result=monitor.scan(str(self.root))
+        self.assertFalse(result['truncated'])
+        self.assertTrue(all(Path(p).parent==self.root for n,p in result['files']))
+
+    def test_totp_vector_and_replay(self):
+        secret=base64.b32encode(b'12345678901234567890').decode()
+        self.assertEqual(features.totp(secret,1),'287082')
+        factor=dict(secret=secret,codes=[])
+        with patch('features.time.time',return_value=59):
+            self.assertTrue(features.consume(factor,'287082'))
+            self.assertFalse(features.consume(factor,'287082'))
+
+    def test_version(self):
+        self.assertTrue(monitor.newer('v2.0.0','2.0.0-dev'))
+        self.assertFalse(monitor.newer('1.9.9','2.0.0'))
+        with self.assertRaises(ValueError):
+            upgrade.validate('not-a-tag')
+
+    def test_rollback(self):
+        for name in upgrade.FILES:
+            (self.root/name).write_text('old')
+        def stage(tag,folder):
+            for name in upgrade.FILES:
+                (folder/name).write_text('new')
+        with patch.object(upgrade,'APP',self.root),patch.object(upgrade,'BACKUPS',self.root),patch.object(upgrade,'validate'),patch.object(upgrade,'stage',stage),patch.object(upgrade,'status'),patch.object(upgrade,'restart',side_effect=[RuntimeError(),None]) as restart:
+            self.assertEqual(upgrade.main('2.0.1'),1)
+            self.assertEqual(restart.call_count,2)
+            for name in upgrade.FILES:
+                self.assertEqual((self.root/name).read_text(),'old')
+
+
+class Integration(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp=tempfile.TemporaryDirectory()
+        salt=os.urandom(16)
+        digest=hashlib.pbkdf2_hmac('sha256',b'test',salt,1000)
+        Path(cls.tmp.name,'password-v2.json').write_text(json.dumps(dict(salt=salt.hex(),hash=digest.hex())))
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('testpanel',ROOT/'server.py')
+        module=importlib.util.module_from_spec(spec)
+        with patch.dict(os.environ,SERVERCORE_STATE_DIR=cls.tmp.name),patch('socket.getaddrinfo',side_effect=OSError):
+            spec.loader.exec_module(module)
+        module.sample()
+        cls.http=module.ThreadingHTTPServer(('127.0.0.1',0),module.AuthHandler)
+        threading.Thread(target=cls.http.serve_forever,daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown()
+        cls.http.server_close()
+        cls.tmp.cleanup()
+
+    def call(self,path,data=None,cookie='',status=200):
+        c=http.client.HTTPConnection(*self.http.server_address,timeout=4)
+        c.request('POST' if data is not None else 'GET',path,
+                  json.dumps(data) if data is not None else None,
+                  headers={'Cookie':cookie,'X-ServerCore':'1','Content-Type':'application/json'})
+        r=c.getresponse()
+        body=r.read()
+        c.close()
+        self.assertEqual(r.status,status,body[:150])
+        if path=='/api/login' and status==200:
+            return r.getheader('Set-Cookie').split(';')[0]
+        if path.startswith('/api/'):
+            return json.loads(body)
+        return body
+
+    def test_protected_panel(self):
+        self.call('/api/v2/history',status=401)
+        self.assertIn(b'otp',self.call('/'))
+        session=self.call('/api/login',dict(password='test'))
+        other=self.call('/api/login',dict(password='test'))
+        self.assertIn(b'chart',self.call('/',cookie=session))
+        self.assertIn(b'changePassword',self.call('/settings',cookie=session))
+        for route in ['status','v2/history?hours=720','v2/storage','v2/security','v2/preferences','v2/updates']:
+            self.call('/api/'+route,cookie=session)
+        action=dict(password='test',action='start')
+        secret=self.call('/api/v2/factor',action,session)['secret']
+        action.update(action='enable',code=features.totp(secret,int(time.time()/30)))
+        codes=self.call('/api/v2/factor',action,session)['codes']
+        self.call('/api/v2/security',cookie=other,status=401)
+        self.call('/api/login',dict(password='test'),status=401)
+        self.call('/api/login',dict(password='test',code=codes[0]))
+        self.call('/api/login',dict(password='test',code=codes[0]),status=401)
+        self.call('/api/v2/factor',dict(password='test',action='disable',code=codes[1]),session)
+        self.call('/api/login',dict(password='test'))

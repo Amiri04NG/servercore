@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>ServerCore</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0e1117;--card:#171c24;--line:#303846;--text:#f2f5fa;--muted:#a2afc2;--green:#60e9ad;--blue:#6aaaff;--gold:#ffb744;--soft:#183730;--warn:#332617;--bad:#fa8078}
+.light{color-scheme:light;--bg:#f1f5f8;--card:#fff;--line:#d6dfe7;--text:#142231;--muted:#52677b;--green:#007653;--blue:#195dca;--gold:#a95a00;--soft:#d9f6ec;--warn:#fff3dd;--bad:#be2333}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,Tahoma,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select,a{font:inherit;color:inherit;accent-color:var(--green)}
+a,button{display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;background:none;text-decoration:none;border:0;border-radius:9px;transition:background .18s;padding:9px 12px}
+button:hover,a:hover,.active{background:var(--soft);color:var(--green)}
+button:disabled{opacity:.5;cursor:default}
+input,select,.btn{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);min-width:0;max-width:100%}
+input[type=checkbox]{width:19px;height:19px}
+.primary{background:var(--green);color:var(--bg);font-weight:650}
+svg{display:block;flex-shrink:0}
+header,aside{background:var(--bg);position:fixed;z-index:5}
+header{height:74px;inset:0 0 auto;display:flex;align-items:center;padding:0 3%;gap:8px;border-bottom:1px solid var(--line)}
+.brand{font-size:23px;font-weight:720;letter-spacing:-.7px;gap:10px;padding:0;width:205px;justify-content:flex-start}
+.brand svg,.green{color:var(--green)}
+aside{inset-block:74px 0;inset-inline-start:0;width:216px;display:flex;flex-direction:column;border-inline-end:1px solid var(--line);padding:22px 14px;overflow:auto}
+nav{display:grid;gap:8px}
+nav a,aside a,aside button{justify-content:flex-start;padding:13px;gap:14px;font-weight:520}
+main{margin-inline-start:216px;padding:100px 3% 55px}
+#view{max-width:1280px;margin:auto;display:grid;gap:19px;grid-template-columns:minmax(0,1fr)}
+h1,h2,h3,p{margin:0}
+h1{font-size:25px;flex:1}
+h2{font-size:19px;letter-spacing:-.3px}
+h3{font-size:16px}
+small,.muted,label{color:var(--muted);font-size:13px}
+.row,.split,.wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.split{justify-content:space-between}
+.fill{flex:1}
+.stack{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.card{background:var(--card);border-radius:15px;border:1px solid var(--line);padding:20px;min-width:0}
+.metric{position:relative;overflow:hidden;padding:18px}
+.metric strong{display:block;font-size:clamp(29px,3vw,44px);line-height:1.35;letter-spacing:-1px;margin-block:8px 2px}
+.metric>svg{position:absolute;width:43%;inset-inline-end:7%;top:33%;height:44%}
+.alert{background:var(--warn);border:1px solid var(--gold);padding:12px 18px;border-radius:12px;color:var(--gold);font-weight:600;justify-content:space-between}
+.tabs{display:flex;border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+.tabs button{font-size:13px;padding:5px 11px}
+.tabs .active{background:var(--green);color:var(--bg);font-weight:700}
+.chart{width:100%;height:240px;touch-action:pan-y}
+.legend{justify-content:center;gap:6px}
+.legend button{font-size:13px;padding:5px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:start;padding:11px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{font-size:13px;color:var(--muted);font-weight:500}
+tr:last-child td{border:0}
+td:last-child,th:last-child{text-align:end}
+.info{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+pre,code{overflow-wrap:anywhere;white-space:pre-wrap;direction:ltr;text-align:left}
+progress{width:100%;height:14px}
+.mobile{display:none}
+#toast{position:fixed;inset:auto 5% 90px;max-width:440px;margin:auto;background:var(--text);color:var(--bg);border-radius:10px;padding:13px;z-index:15;text-align:center}
+[hidden]{display:none!important}
+#sheet{max-width:min(440px,93vw);background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:24px;width:100%}
+#sheet::backdrop{background:#02060ad9}
+@media(max-width:980px){
+ aside{width:176px;padding:15px 8px}main{margin-inline-start:176px;padding-inline:16px}
+ .brand{width:155px;font-size:20px}.card{padding:15px}.grid{gap:9px}.metric>svg{width:32%}
+}
+@media(max-width:780px){
+ header{height:60px;padding:0 12px;gap:2px}.brand{flex:1}header button,header a{padding:8px}
+ .mobile{display:flex}.desktop{display:none}
+ aside{inset: auto 0 0;width:100%;padding:5px 4px max(6px,env(safe-area-inset-bottom));border-top:1px solid var(--line);overflow:visible}
+ nav{display:grid;grid-template-columns:repeat(5,1fr);gap:0}
+ nav a,nav button{font-size:11px;gap:4px;padding:8px 1px;flex-direction:column;justify-content:center}
+ main{margin:0;padding:76px 13px 108px}#view{gap:13px}h1{font-size:23px}h2{font-size:17px}
+ .grid{grid-template-columns:minmax(0,1fr)}.metric{padding:11px 15px}
+ .metric strong{font-size:29px;margin:0}.metric>svg{width:45%;top:24%;height:56%}
+ .chart{height:195px}.tabs button{padding:5px 9px}.row,.split{gap:9px}
+ .alert{font-size:13px;padding:14px}.legend button{font-size:12px}
+ th,td{font-size:12px;padding:10px 4px}.card{border-radius:12px}
+}
+</style></head>
+<body><header></header><aside></aside><main><div id="view"></div></main>
+<div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
+<script>
+const $=s=>document.querySelector(s), view=$('#view'), sheet=$('#sheet')
+let fa=localStorage.getItem('sc-lang')==='fa', light=localStorage.getItem('sc-v2-theme')==='light'
+const t=(en,ir)=>fa?ir:en
+const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]))
+const routes=['home','history','storage','alerts','security','updates']
+const titles=()=>[t('Dashboard','داشبورد'),t('History','تاریخچه'),t('Storage','فضا'),t('Notifications','اعلان‌ها'),t('Security','امنیت'),t('Updates','به‌روزرسانی')]
+const paths={
+ logo:'M2 7 12 2 22 7 12 12Z M2 12 12 17 22 12 M2 17 12 22 22 17',
+ home:'M3 19a10 10 0 1 1 18 0Z M12 14l5-6 M6 13h1 M12 6v1',
+ history:'M3 3v6h6 M3 9a9 9 0 1 1 0 6 M12 7v5l4 2',
+ storage:'M3 6C3 1 21 1 21 6S3 11 3 6V18C3 23 21 23 21 18V6 M3 12C3 17 21 17 21 12',
+ alerts:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0',
+ security:'M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M8 12l3 3 5-6',
+ updates:'M21 4v6h-6 M3 20v-6h6 M21 10A9 9 0 0 0 4 7 M3 14a9 9 0 0 0 17 3',
+ theme:'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z',
+ cpu:'M5 5h14v14H5Z M9 9h6v6H9Z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+ ram:'M2 6h20v11H2Z M6 10v3m4-3v3m4-3v3m4-3v3M6 17v2m6-2v2m6-2v2',
+ disk:'M2 14l3-9h14l3 9v5H2Z M2 14h20 M6 16.5h1',
+ more:'M4 12h1m6 0h1m6 0h1',out:'M11 3H4v18h7 M10 12h12l-5-5m5 5-5 5'
+}
+const icon=(name,size=21)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='more'?3:1.7}" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`
+const button=(action,label,cls='btn')=>`<button type="button" class="${cls}" data-do="${action}">${label}</button>`
+const card=(title,body)=>`<section class="card stack"><h2>${title}</h2>${body}</section>`
+const line=(a,b)=>`<div class="split info"><span class="muted">${a}</span><bdi>${b}</bdi></div>`
+const table=(heads,rows)=>`<table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+const fmt=(n,d=1)=>n==null?'—':Number(n).toFixed(d)
+const size=n=>n==null?'—':n<1?fmt(n*1024)+' MiB':fmt(n,2)+' GiB'
+const stamp=n=>new Date(n*1000).toLocaleString(fa?'fa-IR':'en-GB',{dateStyle:'short',timeStyle:'short'})
+function nation(code){
+ if(!/^[A-Z]{2}$/.test(code))return ''
+ let name=code
+ try{name=new Intl.DisplayNames([fa?'fa':'en'],{type:'region'}).of(code)}catch{}
+ return String.fromCodePoint(...[...code].map(c=>127397+c.charCodeAt(0)))+' '+esc(name)
+}
+let toastTimer
+function toast(msg){
+ clearTimeout(toastTimer);$('#toast').textContent=msg;$('#toast').hidden=false
+ toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
+}
+async function api(url,data){
+ const r=await fetch('api/'+url,{cache:'no-store',...data!==undefined?{method:'POST',headers:{'Content-Type':'application/json','X-ServerCore':'1'},body:JSON.stringify(data)}:{}})
+ if(r.status===401){location.reload();throw Error('Login required')}
+ const v=await r.json()
+ if(!r.ok)throw Error(v.error||r.status)
+ return v
+}
+const v2=(url,data)=>api('v2/'+url,data)
+let page='home',hours=24,sort='cpu',d={},series=[],hidden=new Set(),revision=0
+const keys=['cpu','ram','disk'],colors=['var(--green)','var(--blue)','var(--gold)']
+const names=()=>['CPU','RAM',t('Disk','دیسک')]
+function nav(i,mode=''){
+ const k=routes[i]
+ return `<a href="#${k}" class="${page===k?'active ':''}${mode}">${icon(k)}${titles()[i]}</a>`
+}
+const extra=()=>`<a href="https://github.com/Amiri04NG/servercore" rel="noreferrer">GitHub</a><a href="https://t.me/Amiri04Bot" rel="noreferrer">Telegram</a>${button('logout',icon('out')+t('Sign out','خروج'),'')}<small dir="ltr">v__SERVERCORE_VERSION__</small>`
+function frame(){
+ document.documentElement.lang=fa?'fa':'en'
+ document.documentElement.dir=fa?'rtl':'ltr'
+ document.documentElement.classList.toggle('light',light)
+ $('header').innerHTML=`<a href="#home" class="brand" dir="ltr">${icon('logo',30)}ServerCore</a><h1 class="desktop">${heading()}</h1><span class="fill mobile"></span>${button('lang',fa?'EN':'فارسی','')}<button data-do="theme" aria-label="Theme">${icon('theme')}</button><a aria-label="Notifications" href="#alerts">${icon('alerts')}</a>`
+ $('aside').innerHTML=`<nav>${routes.map((_,i)=>nav(i,i>3?'desktop':'')).join('')}${button('more',icon('more')+t('More','بیشتر'),'mobile '+(routes.indexOf(page)>3?'active':''))}</nav><div class="fill desktop"></div><div class="stack desktop" style="gap:0">${extra()}</div>`
+}
+const heading=()=>page==='home'?t('Overview','نمای کلی'):titles()[routes.indexOf(page)]
+function spark(key,color){
+ const data=series.slice(-50).map(r=>r[key])
+ if(data.length<2)return ''
+ const low=Math.min(...data),span=Math.max(2,Math.max(...data)-low)
+ const pts=data.map((n,i)=>`${i*160/(data.length-1)},${44-36*(n-low)/span}`).join(' ')
+ return `<svg viewBox="0 0 160 52" preserveAspectRatio="none"><polygon points="0,52 ${pts} 160,52" fill="${color}" opacity=".09"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`
+}
+function metrics(){
+ const sub=[d.cores+' vCPU',fmt(d.ram_used)+' / '+fmt(d.ram_total)+' GiB',fmt(d.disk_used)+' / '+fmt(d.disk_total)+' GiB']
+ return `<div class="grid">${keys.map((k,i)=>`<div class="card metric"><h3 class="row">${icon(k)}${names()[i]}</h3><strong style="color:${colors[i]}">${fmt(d[k],0)}%</strong><small dir="ltr">${sub[i]}</small>${spark(k,colors[i])}</div>`).join('')}</div>`
+}
+function tabs(items,current,prefix){
+ return `<div class="tabs" dir="ltr">${items.map(([id,n])=>button(prefix+id,n,current===id?'active':'')).join('')}</div>`
+}
+function chart(){
+ return `<section class="card stack"><div class="split"><h2>${t('Resource History','تاریخچه مصرف')}</h2>${tabs([[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],hours,'range-')}</div>
+ <canvas class="chart" aria-label="CPU RAM Disk"></canvas><div class="row legend">${keys.map((k,i)=>button('series-'+i,`<span style="color:${colors[i]};opacity:${hidden.has(i)?.45:1}">● ${names()[i]} ${fmt(stats[k]?.[1])}%</span>`,'')).join('')}</div>
+ <small id="tip" dir="ltr" style="text-align:center">${points.length<2?t('Collecting samples…','در حال جمع‌آوری نمونه‌ها…'):t('Touch chart for details','برای جزئیات نمودار را لمس کن')}</small></section>`
+}
+let points=[],stats={}
+function draw(cursor){
+ const c=$('.chart')
+ if(!c)return
+ const w=c.clientWidth,h=c.clientHeight,ratio=devicePixelRatio,ctx=c.getContext('2d')
+ c.width=w*ratio;c.height=h*ratio;ctx.scale(ratio,ratio)
+ const color=s=>getComputedStyle(c).getPropertyValue(s.slice(4,-1)).trim()
+ const x=n=>42+(w-64)*n,y=n=>10+(h-36)*(1-n/100)
+ ctx.font='11px system-ui';ctx.fillStyle=color('var(--muted)');ctx.strokeStyle=color('var(--line)')
+ for(let i=0;i<=100;i+=20){
+  ctx.fillText(i+'%',2,y(i)+4);ctx.beginPath();ctx.moveTo(x(0),y(i));ctx.lineTo(w-4,y(i));ctx.stroke()
+ }
+ if(!points.length)return
+ const end=points.at(-1).t,start=points[0].t,span=end-start||1
+ const label=n=>new Date(n*1000).toLocaleString('en-GB',span>86400?{month:'short',day:'numeric'}:{hour:'2-digit',minute:'2-digit'})
+ ctx.textAlign='center'
+ const ticks=w<450?3:6
+ for(let j=0;j<=ticks;j++)ctx.fillText(label(start+span*j/ticks),x(j/ticks),h-4)
+ keys.forEach((k,i)=>{
+  if(hidden.has(i))return
+  ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=color(colors[i])
+  points.forEach((p,j)=>{
+   const a=x((p.t-start)/span),b=y(p[k])
+   if(!j||p.t-points[j-1].t>Math.max(150,hours*3600/100))ctx.moveTo(a,b)
+   else ctx.lineTo(a,b)
+  })
+  ctx.stroke()
+ })
+ if(cursor!=null){
+  const n=start+(cursor-42)/(w-64)*span
+  const p=points.reduce((a,b)=>Math.abs(a.t-n)<Math.abs(b.t-n)?a:b)
+  const xx=x((p.t-start)/span)
+  ctx.strokeStyle=color('var(--muted)');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,10);ctx.lineTo(xx,h-26);ctx.stroke()
+  $('#tip').textContent=stamp(p.t)+' · '+keys.map((k,i)=>names()[i]+' '+fmt(p[k])+'%').join(' · ')
+ }
+ c.onpointermove=c.onpointerdown=e=>draw(e.clientX-c.getBoundingClientRect().left)
+}
+window.onresize=()=>draw()
+function processes(){
+ const rows=(d.processes?.[sort]||[]).map(r=>[`<bdi>${esc(r.name)}</bdi> <small>${r.pid}</small>`,`<span class="green">${fmt(r.cpu)}%</span>`,size(r.ram)])
+ return `<section class="card stack"><div class="split"><h2>${t('Top Processes','پردازش‌های پرمصرف')}</h2>${tabs([['cpu','CPU'],['ram','RAM']],sort,'sort-')}</div>${table([t('Process · PID','پردازش · شناسه'),'CPU','RAM'],rows)}<small>${t('100% CPU equals one core.','۱۰۰٪ پردازنده معادل یک هسته است.')}</small></section>`
+}
+function overview(){
+ const days=d.trend?.days
+ const alert=days!=null&&days<90?t('Disk may be full in ~','تخمین پر شدن دیسک تا حدود ')+Math.ceil(days)+t(' days',' روز دیگر'):d.disk>=limits.disk_limit?t('Disk usage is high','مصرف دیسک بالاست'):''
+ const high=['cpu','ram'].filter(k=>d[k]>=limits[k+'_limit'])
+ return `<div class="row"><h2>${esc(d.hostname)}</h2><span>${nation(d.country)}</span><span class="green">● ${t('Online','آنلاین')}</span><span class="muted">${t('Uptime','زمان فعالیت')} <bdi>${Math.floor(d.uptime/86400)}d ${Math.floor(d.uptime/3600)%24}h ${Math.floor(d.uptime/60)%60}m</bdi></span></div>
+ ${metrics()}${alert?`<a href="#storage" class="alert">⚠ ${alert}<span>${t('View storage','بررسی فضا')} ›</span></a>`:''}
+ ${high.length?`<a class="alert" href="#history">${t('High usage','مصرف بالا')} · ${high.join(' / ').toUpperCase()}</a>`:''}
+ ${d.ssl_days!=null&&d.ssl_days<=7?`<a class="alert" href="settings#access">TLS · ${d.ssl_days<0?t('Check certificate','بررسی گواهی'):d.ssl_days+t(' days left',' روز مانده')}</a>`:''}
+ ${chart()}${processes()}
+ ${card(t('Server information','اطلاعات سرور'),line('IP',esc(d.ip))+line('OS',esc(d.os))+line('TLS',d.ssl_days==null?'—':d.ssl_days+t(' days',' روز'))+line(t('Free disk','فضای آزاد'),size(d.disk_free))) }`
+}
+let limits={},config={},scanTimer
+function storage(s){
+ const {days,growth}=d.trend
+ const labels={Logs:t('Logs','لاگ‌ها'),Web:t('Websites','سایت‌ها'),Backups:t('Backups','پشتیبان‌ها'),MySQL:'MySQL',Other:t('Other visible files','سایر فایل‌های قابل‌مشاهده')}
+ const trend=days==null?(growth==null?t('Needs at least 24 hours of data','نیازمند حداقل ۲۴ ساعت داده'):t('No sustained growth','رشد محسوسی ثبت نشده')):'~ '+Math.ceil(days)+t(' days',' روز')
+ const list=(items,title)=>card(title,table([t('Path','مسیر'),t('Size','حجم')],items.map(([n,path])=>[`<bdi dir="ltr">${esc(path)}</bdi>`,size(n)])))
+ const tips={Logs:t('Review log rotation and retention.','تنظیمات چرخش و مدت نگه‌داری لاگ‌ها را بررسی کن.'),Web:t('Review old website archives.','آرشیوهای قدیمی سایت را بررسی کن.'),Backups:t('Review backup retention and offsite copies.','مدت نگهداری و نسخه‌های خارج از سرور را بررسی کن.'),MySQL:t('Review database growth and binary log retention. Never manually remove database files.','رشد دیتابیس و زمان نگهداری باینری‌لاگ را بررسی کن. فایل‌های دیتابیس را دستی پاک نکن.')}
+ return card(t('Root filesystem','پارتیشن اصلی'),`<h2 dir="ltr">${fmt(d.disk)}% · ${size(d.disk_used)} / ${size(d.disk_total)}</h2>
+ <progress max="100" value="${d.disk}"></progress>${line(t('Available','قابل‌استفاده'),size(d.disk_free))}
+ ${line(t('Growth · GiB/day','رشد روزانه به گیگابایت'),fmt(growth,3))}${line(t('Estimated time to full','زمان تقریبی تا پر شدن'),trend)}
+ <small>${t('Trend uses up to 7 days of hourly averages.','روند طبق میانگین‌های ساعتی حداکثر ۷ روز اخیر محاسبه می‌شود.')}</small>`)+
+ card(t('Storage analysis','تحلیل فضا'),`<p class="muted">${t('Read-only scan of visible files on /. Restricted paths may be missing. Folder sizes exclude subfolders.','اسکن فقط‌خواندنی فایل‌های قابل‌مشاهده در پارتیشن اصلی. اندازهٔ پوشه‌ها بدون زیرپوشه‌هاست و مسیرهای محدود ممکن است نمایش داده نشوند.')}</p>
+ <button class="primary" data-do="scan" ${s.running?'disabled':''}>${s.running?t('Scanning…','در حال بررسی…'):t('Scan disk','اسکن دیسک')}</button>
+ ${s.t?`<small>${stamp(s.t)} · ${s.errors} ${t('inaccessible','غیرقابل‌دسترسی')} ${s.truncated?t('· Partial scan','· اسکن ناقص'):''}</small>
+ ${Object.entries(s.groups).map(([k,n])=>line(labels[k]+(s.verified?.includes(k)?' ✓':''),size(n))+`<progress max="${d.disk_total}" value="${n}"></progress>`).join('')}
+ <small>${t('✓ Fixed-path measurement by the admin service','✓ اندازه‌گیری مسیر ثابت توسط سرویس مدیریت')}</small>
+ ${Object.keys(tips).filter(k=>s.groups[k]>.25).map(k=>`<p>${tips[k]}</p>`).join('')}`:''}`)+
+ (s.t?list(s.folders,t('Largest folders','بزرگ‌ترین پوشه‌ها'))+list(s.files,t('Largest files','بزرگ‌ترین فایل‌ها')):'')
+}
+const field=(id,label,type='text',value='',attrs='')=>`<label class="stack" style="gap:5px">${label}<input id="${id}" type="${type}" value="${esc(value)}" dir="ltr" ${attrs}></label>`
+function events(rows){
+ return rows.map(r=>line(esc(r.kind)+' · '+stamp(r.t),esc(r.info))).join('')||`<small>${t('No events yet','هنوز رویدادی ثبت نشده')}</small>`
+}
+function alerts(data,c){
+ const labels={cpu:'CPU',ram:'RAM',disk:t('Disk','دیسک'),ssl:t('TLS expiry · 7 days','انقضای SSL · ۷ روز'),reboot:t('Reboot','راه‌اندازی مجدد'),login:t('New login','ورود جدید'),failed:t('Failed login','ورود ناموفق'),update:t('New release','نسخه جدید'),recovery:t('Resource recovery','بازگشت به حالت عادی'),daily:t('Daily report','گزارش روزانه'),panel_link:t('Include private panel URL in Telegram','ارسال لینک خصوصی پنل در تلگرام')}
+ return card('Telegram',field('uid',t('User ID','شناسه کاربری'),'text',c.uid)+field('token',c.configured?t('Bot token · leave blank to keep','توکن ربات · برای حفظ توکن قبلی خالی بگذار'):t('Bot token','توکن ربات'),'password','','autocomplete="off"')+`<div class="row">${button('telegram',t('Save Telegram','ذخیره تلگرام'),'primary')}${button('test',t('Send test','ارسال آزمایشی'))}</div>`)+
+ card(t('Alert preferences','تنظیم اعلان‌ها'),Object.entries(labels).map(([k,n])=>`<div class="split"><label class="row"><input type="checkbox" id="pref-${k}" ${limits[k]?'checked':''}>${n}</label>${keys.includes(k)?`<label><input id="pref-${k}_limit" type="number" min="10" max="100" value="${limits[k+'_limit']}" style="width:82px"> %</label>`:''}</div>`).join('')+
+ field('pref-hour',t('Report time · UTC','ساعت گزارش · به وقت UTC'),'time',limits.hour)+button('save',t('Save preferences','ذخیره تنظیمات'),'primary'))+
+ card(t('Notification history','تاریخچه اعلان‌ها'),events(data.events))
+}
+function security(s){
+ return card(t('Account protection','امنیت حساب'),`<div class="split"><span>${t('Two-step verification','ورود دومرحله‌ای')} · ${s.enabled?t('On','فعال'):t('Off','غیرفعال')}</span>${button(s.enabled?'disable':'start',s.enabled?t('Disable','غیرفعال‌سازی'):t('Set up','فعال‌سازی'))}</div>
+ <div class="wrap"><a class="btn" href="settings#password">${t('Change password','تغییر رمز')}</a><a class="btn" href="settings#access">${t('Domain, port & SSL','دامنه، پورت و SSL')}</a></div>
+ <label class="split">${t('Session lifetime · minutes','عمر نشست · دقیقه')}<select id="pref-ttl">${[15,30,60,120,240].map(n=>`<option ${limits.ttl===n?'selected':''}>${n}</option>`).join('')}</select></label>
+ ${field('pref-country',t('Server country override · e.g. DE, blank for automatic','کد کشور سرور مثل DE · خالی برای تشخیص خودکار'),'text',limits.country,'maxlength="2"')}
+ ${button('save',t('Save preferences','ذخیره تنظیمات'),'primary')}`)+
+ card(t('Active sessions','نشست‌های فعال'),s.clients.map(r=>line(esc(r.device)+' · '+esc(r.browser)+(r.current?t(' · This session',' · این نشست'):''),esc(r.ip)+' '+nation(r.country)+' · '+stamp(r.t))).join('')+button('revoke',t('Sign out other sessions','خروج از سایر نشست‌ها')))+
+ card(t('Login history','تاریخچه ورود'),events(s.events))
+}
+function updates(u){
+ const r=u.release
+ return card('ServerCore',line(t('Installed','نسخه فعلی'),esc(u.version))+line(t('Latest stable','آخرین نسخه پایدار'),esc(r.tag||'—'))+
+ line(t('Last check','آخرین بررسی'),r.checked?stamp(r.checked):'—')+
+ (u.status?line(t('Update status','وضعیت به‌روزرسانی'),esc(u.status)):'')+
+ (r.error?`<p>${t('No stable release found or GitHub unavailable.','نسخه پایدار پیدا نشد یا ارتباط با گیت‌هاب برقرار نیست.')}</p>`:'')+
+ button('refresh',t('Check for updates','بررسی نسخه جدید'))+
+ (r.available&&u.trusted?button('install',t('Back up and install','پشتیبان‌گیری و نصب'),'primary'):'')+
+ (!u.trusted?`<small>${t('Installation locked until a trusted release key is configured on the server.','نصب تا زمان تنظیم کلید معتبر انتشار روی سرور قفل است.')}</small>`:'')+
+ `<a rel="noreferrer" href="https://github.com/Amiri04NG/servercore/releases">GitHub Releases ↗</a>`)+
+ card(t('Release notes','تغییرات نسخه'),`<pre>${esc(r.notes||'—')}</pre>`)
+}
+async function render(quiet=false){
+ const id=++revision
+ clearTimeout(scanTimer)
+ let k=location.hash.slice(1)
+ if(['access-success','access','password','telegram'].includes(k)){location.replace('settings#'+k);return}
+ page=routes.includes(k)?k:'home'
+ if(!quiet){frame();view.innerHTML='<small>…</small>'}
+ try{
+  let body=''
+  if(['home','history','storage'].includes(page)){
+   const [status,h,p]=await Promise.all([api('status'),page==='storage'?v2('storage'):v2('history?hours='+hours),v2('preferences')])
+   if(id!==revision)return
+   d=status;limits=p.prefs;series=status.history
+   if(page==='storage'){
+    body=storage(h)
+    if(h.running)scanTimer=setTimeout(()=>render(true),2200)
+   }else{
+    points=h.points;stats=h.stats
+    if(hours===1&&series.length>points.length&&series[0].t<=points[0]?.t+60)points=series
+    if(points.length<2&&series.length>1)points=series
+    body=page==='home'?overview():chart()+card(t('Summary','خلاصه'),table(['',t('Min','کمترین'),t('Average','میانگین'),t('Peak','بیشترین')],keys.map((k,i)=>[names()[i],...stats[k].map(n=>n==null?'—':fmt(n)+'%')])))
+   }
+  }else if(page==='updates'){
+   const u=await v2('updates')
+   if(id!==revision)return
+   config=u;body=updates(u)
+  }else{
+   const [prefs,data]=await Promise.all([v2('preferences'),page==='security'?v2('security'):api('config')])
+   if(id!==revision)return
+   limits=prefs.prefs;body=page==='security'?security(data):alerts(prefs,data)
+  }
+  view.innerHTML=`<h1 class="mobile">${heading()}</h1>`+body
+  draw()
+ }catch(e){if(id===revision)view.innerHTML=card(t('Data unavailable','داده در دسترس نیست'),esc(e.message)+button('retry',t('Retry','تلاش دوباره')))}
+}
+function dialog(content){
+ sheet.innerHTML=`<div class="stack">${content}${button('close',t('Close','بستن'))}</div>`
+ if(!sheet.open)sheet.showModal()
+}
+function confirmAction(action){
+ const intro={start:t('Set up Google Authenticator','فعال‌سازی Google Authenticator'),disable:t('Disable 2FA','غیرفعال‌سازی ورود دومرحله‌ای'),revoke:t('Sign out other sessions','خروج از سایر نشست‌ها'),install:t('Install signed release and restart panel','نصب نسخه امضاشده و راه‌اندازی دوباره پنل')}
+ dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
+}
+async function action(a){
+ if(a==='more')return dialog(nav(4)+nav(5)+extra())
+ if(a==='close')return sheet.close()
+ if(a==='logout'){await api('logout',{});location.reload();return}
+ if(a==='theme'){light=!light;localStorage.setItem('sc-v2-theme',light?'light':'dark');frame();draw();return}
+ if(a==='lang'){fa=!fa;localStorage.setItem('sc-lang',fa?'fa':'en')}
+ if(a.startsWith('range-'))hours=+a.slice(6)
+ if(a.startsWith('sort-'))sort=a.slice(5)
+ if(a.startsWith('series-')){
+  const i=+a.slice(7)
+  if(hidden.has(i))hidden.delete(i);else if(hidden.size<2)hidden.add(i)
+ }
+ if(a==='save'){
+  const prefs={...limits}
+  for(const [k,v] of Object.entries(prefs)){
+   const input=$('#pref-'+k)
+   if(input)prefs[k]=typeof v==='boolean'?input.checked:typeof v==='number'?+input.value:input.value.toUpperCase()
+  }
+  await v2('preferences',prefs);toast(t('Saved','ذخیره شد'))
+ }
+ if(a==='telegram'){
+  await api('config',{token:$('#token').value.trim(),uid:$('#uid').value.trim()});toast(t('Saved','ذخیره شد'))
+ }
+ if(a==='test'){await api('test',{});toast(t('Test sent','ارسال شد'));return}
+ if(a==='scan'||a==='refresh')await v2(a,{})
+ if(['start','revoke','disable','install'].includes(a))return confirmAction(a)
+ if(a.startsWith('confirm-')){
+  const op=a.slice(8),password=$('#pw').value,code=$('#code')?.value.trim()
+  if(op==='install'){
+   await v2('install',{password,tag:config.release.tag});sheet.close();toast(t('Update started. Sign in again after restart.','به‌روزرسانی آغاز شد. پس از راه‌اندازی دوباره وارد شو.'))
+  }else{
+   const r=await v2('factor',{action:op,password,code})
+   if(r.secret){
+    $('#pw').value=''
+    $('#pw').closest('label').insertAdjacentHTML('beforebegin',`<p>${t('Enter this setup key in your authenticator as time-based. Then re-enter your password and the six-digit code within 5 minutes.','این کلید را در برنامه احراز هویت با حالت زمان‌محور وارد کن. سپس تا ۵ دقیقه رمز و کد شش‌رقمی را وارد کن.')}</p><code>${esc(r.secret)}</code>${field('code',t('Verification code','کد تأیید'))}`)
+    $('[data-do="confirm-start"]').dataset.do='confirm-enable'
+    return
+   }
+   if(r.codes?.length)dialog(`<h2>${t('Save these single-use recovery codes now','کدهای یک‌بارمصرف بازیابی را همین حالا ذخیره کن')}</h2><pre>${r.codes.join('\n')}</pre>`)
+   else sheet.close()
+  }
+ }
+ await render()
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-do]')
+ if(!b)return
+ b.disabled=true
+ try{await action(b.dataset.do)}catch(err){
+  if(sheet.open&&$('#issue'))$('#issue').textContent=err.message
+  else toast(err.message)
+ }finally{b.disabled=false}
+})
+sheet.onclose=()=>{sheet.innerHTML=''}
+window.onhashchange=()=>{sheet.close();window.scrollTo(0,0);render()}
+setInterval(()=>{if(!document.hidden&&!sheet.open&&['home','history'].includes(page))render(true)},10000)
+render()
+</script></body></html>

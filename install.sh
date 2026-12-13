@@ -114,7 +114,7 @@ done
 log "Checking system and installing prerequisites"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y apache2 snapd python3 python3-venv curl git openssl iproute2 ufw ca-certificates
+apt-get install -y openssh-client apache2 snapd python3 python3-venv curl git openssl iproute2 ufw ca-certificates
 command -v python3 >/dev/null || fail "Python 3 installation failed."
 command -v apache2ctl >/dev/null || fail "Apache installation failed."
 
@@ -138,10 +138,13 @@ PY
 
 log "Preparing ServerCore source"
 CREATED_APP=1
+if apt-cache show geoip-bin geoip-database >/dev/null 2>&1; then
+    apt-get install -y geoip-bin geoip-database || echo "Optional country lookup unavailable"
+fi
 if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR/systemd/servercore.service" ]]; then
     echo "Using the local source package for this installation/test."
     install -d -m 0755 "$APP_DIR"
-    for item in server.py admin.py index.html login.html install.sh servercore uninstall.sh requirements.txt README.md SECURITY.md TESTING.md VERSION .gitignore .github systemd tests; do
+    for item in monitor.py features.py upgrade.py dashboard.html server.py admin.py index.html login.html install.sh servercore uninstall.sh requirements.txt README.md SECURITY.md TESTING.md VERSION .gitignore .github systemd tests; do
         [[ -e "$SCRIPT_DIR/$item" ]] && cp -a "$SCRIPT_DIR/$item" "$APP_DIR/"
     done
     if [[ -d "$SCRIPT_DIR/.git" ]]; then
@@ -159,7 +162,7 @@ if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR
     fi
 else
     echo "No local source package detected; cloning the published GitHub source."
-    git clone --depth 1 "$REPO_URL" "$APP_DIR"
+    git clone --depth 1 --branch v2-dev "$REPO_URL" "$APP_DIR"
 fi
 [[ -f "$APP_DIR/server.py" && -f "$APP_DIR/admin.py" && -f "$APP_DIR/uninstall.sh" && -f "$APP_DIR/VERSION" && -f "$APP_DIR/systemd/servercore.service" ]] || fail "The selected source does not contain a complete ServerCore release."
 

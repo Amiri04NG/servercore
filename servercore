@@ -216,44 +216,11 @@ PY
 }
 
 update_panel() {
-    local stamp backup
-    ensure_update_prerequisites || return 1
-    stamp="$(date +%Y%m%d-%H%M%S)"
-    install -d -m 0700 /var/backups
-    backup="/var/backups/servercore-app-${stamp}.tar.gz"
-    echo "Creating source backup: $backup"
-    tar -czf "$backup" --exclude=.git -C /opt servercore
-    echo "Fetching the latest public release..."
-    git -C "$APP_DIR" fetch --depth 1 origin main
-    for required in server.py admin.py install.sh uninstall.sh VERSION tests/test_admin.py systemd/servercore.service systemd/servercore-admin.socket; do
-        if ! git -C "$APP_DIR" cat-file -e "origin/main:$required" 2>/dev/null; then
-            echo "The GitHub main branch does not yet contain a complete ServerCore release."
-            echo "The local test installation has not been changed."
-            return 1
-        fi
-    done
-    git -C "$APP_DIR" reset --hard origin/main
-    if ! python3 -m py_compile "$APP_DIR/admin.py" "$APP_DIR/server.py" ||
-       ! bash -n "$APP_DIR/install.sh" "$APP_DIR/servercore" "$APP_DIR/uninstall.sh" ||
-       ! python3 -m unittest discover -s "$APP_DIR/tests" -p 'test_*.py'; then
-        echo "The downloaded release failed validation. The running installation was not restarted."
-        return 1
-    fi
-    chmod 0755 "$APP_DIR/install.sh" "$APP_DIR/servercore" "$APP_DIR/uninstall.sh"
-    for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
-        install -m 0644 "$APP_DIR/systemd/$unit" "/etc/systemd/system/$unit"
-    done
-    install -m 0755 "$APP_DIR/servercore" /usr/local/bin/ServerCore
-    ln -sfn /usr/local/bin/ServerCore /usr/local/bin/servercore
-    install -m 0755 "$APP_DIR/uninstall.sh" /usr/local/sbin/servercore-uninstall
-    systemctl daemon-reload
-    if ! /usr/bin/python3 "$APP_DIR/admin.py" migrate-cli; then
-        echo "Access migration failed. ServerCore services were not restarted."
-        return 1
-    fi
-    systemctl restart servercore.service
-    systemctl restart servercore-admin.socket
-    echo "Update completed. Backup: $backup"
+    local tag
+    echo "V2 accepts only signed stable releases. Check Updates in the panel for release notes."
+    read -r -p "Release tag (empty to cancel): " tag
+    [[ -n "$tag" ]] || return 0
+    /usr/bin/python3 "$APP_DIR/upgrade.py" "$tag"
 }
 
 renew_ssl() {

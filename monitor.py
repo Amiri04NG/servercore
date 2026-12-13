@@ -1,0 +1,252 @@
+"""Persistent metrics, alert policy and bounded, read-only host inspection."""
+import collections
+import contextlib
+import datetime
+import email.utils
+import functools
+import heapq
+import ipaddress
+import json
+import os
+import re
+import sqlite3
+import stat
+import subprocess
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+DAY = 86400
+G = 1024**3
+DEFAULTS = dict(cpu=True, ram=True, disk=True, ssl=True, reboot=True,
+                login=False, failed=False, update=True, recovery=True,
+                daily=False, hour='08:00', cpu_limit=80, ram_limit=80,
+                disk_limit=80, country='', ttl=30, panel_link=False)
+
+
+def preferences(data):
+    result = {}
+    for key, default in DEFAULTS.items():
+        value = data.get(key, default)
+        if type(value) is not type(default):
+            raise ValueError('Invalid setting')
+        if key.endswith('_limit') and not 10 <= value <= 100:
+            raise ValueError('Threshold must be 10–100')
+        result[key] = value
+    if not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', result['hour']):
+        raise ValueError('Invalid report time')
+    if result['ttl'] not in (15, 30, 60, 120, 240):
+        raise ValueError('Invalid session lifetime')
+    if not re.fullmatch('[A-Z]{2}|', result['country']):
+        raise ValueError('Invalid country')
+    return result
+
+
+@functools.lru_cache(maxsize=256)
+def country(ip):
+    try:
+        if ipaddress.ip_address(ip).is_global:
+            out = subprocess.check_output(['/usr/bin/geoiplookup', ip], timeout=2, text=True)
+            match = re.search(r'Country Edition: ([A-Z]{2}),', out)
+            if match:
+                return match[1]
+    except (ValueError, OSError, subprocess.SubprocessError):
+        pass
+    return ''
+
+
+class Store:
+    def __init__(self, path):
+        self.path = path
+        with self.db() as db:
+            db.executescript("""
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS samples(
+              t INTEGER PRIMARY KEY,n INTEGER,cpu REAL,ram REAL,disk REAL,
+              cmin REAL,cmax REAL,rmin REAL,rmax REAL,dmin REAL,dmax REAL,used REAL);
+            CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT);
+            CREATE TABLE IF NOT EXISTS events(t INTEGER,kind TEXT,info TEXT);
+            """)
+
+    @contextlib.contextmanager
+    def db(self):
+        with contextlib.closing(sqlite3.connect(self.path,timeout=4)) as db, db:
+            db.row_factory = sqlite3.Row
+            yield db
+
+    def get(self, key, fallback=None):
+        with self.db() as db:
+            row = db.execute('SELECT v FROM kv WHERE k=?',(key,)).fetchone()
+            return json.loads(row[0]) if row else fallback
+
+    def put(self, key, value):
+        with self.db() as db:
+            db.execute('INSERT OR REPLACE INTO kv VALUES(?,?)',(key,json.dumps(value)))
+
+    def record(self, batch):
+        t = int(batch[-1]['t'])//60*60
+        values = [[s[k] for s in batch] for k in ('cpu','ram','disk')]
+        row = [t,len(batch),*(sum(a)/len(a) for a in values),
+               *(v for a in values for v in (min(a),max(a))),batch[-1]['disk_used']]
+        with self.db() as db:
+            db.execute('INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',row)
+            db.execute('DELETE FROM samples WHERE t<?',(t-30*DAY,))
+            db.execute('DELETE FROM events WHERE t<?',(t-30*DAY,))
+
+    def history(self, hours, now=None):
+        if hours not in (1,6,24,168,720):
+            raise ValueError('Invalid range')
+        start = int(now or time.time())-hours*3600
+        step = max(60,hours*3600//240)
+        with self.db() as db:
+            rows = db.execute("""SELECT min(t) t,sum(cpu*n)/sum(n) cpu,
+                sum(ram*n)/sum(n) ram,sum(disk*n)/sum(n) disk
+                FROM samples WHERE t>=? GROUP BY t/? ORDER BY t""",(start,step))
+            points = list(map(dict,rows))
+            stats = {}
+            for k in ('cpu','ram','disk'):
+                stats[k] = list(db.execute(f"""SELECT min({k[0]}min),
+                    sum({k}*n)/sum(n),max({k[0]}max)
+                    FROM samples WHERE t>=?""",(start,)).fetchone())
+            return dict(points=points,stats=stats)
+
+    def forecast(self, free):
+        with self.db() as db:
+            rows = db.execute("""SELECT avg(t),avg(used) FROM samples WHERE t>=?
+                    GROUP BY t/3600 ORDER BY t""",(time.time()-7*DAY,)).fetchall()
+        if len(rows)<24 or rows[-1][0]-rows[0][0]<DAY:
+            return dict(growth=None, days=None)
+        xs = [(r[0]-rows[0][0])/DAY for r in rows]
+        mean = sum(xs)/len(xs)
+        rate = sum((x-mean)*r[1] for x,r in zip(xs,rows))/sum((x-mean)**2 for x in xs)
+        return dict(growth=rate,days=free/rate if rate>0.001 else None)
+
+    def event(self, kind, info):
+        with self.db() as db:
+            db.execute('INSERT INTO events VALUES(?,?,?)',(int(time.time()),kind,info))
+            db.execute('DELETE FROM events WHERE rowid <= (SELECT max(rowid) FROM events)-2000')
+
+    def events(self, security=False):
+        op = 'IN' if security else 'NOT IN'
+        with self.db() as db:
+            return list(map(dict,db.execute(f"""SELECT * FROM events
+                WHERE kind {op} ('login','failed') ORDER BY rowid DESC LIMIT 50""")))
+
+
+class Processes:
+    def __init__(self):
+        self.last = {}
+        self.tick = time.monotonic()
+
+    def sample(self):
+        now = time.monotonic()
+        scale = 100/os.sysconf('SC_CLK_TCK')/max(.01,now-self.tick)
+        self.tick = now
+        current, result = {}, []
+        for path in Path('/proc').glob('[0-9]*/stat'):
+            try:
+                raw = path.read_text(errors='replace')
+                name, rest = raw.rsplit(')',1)
+                fields = rest.split()
+                key = (path.parent.name, fields[19])
+                ticks = int(fields[11])+int(fields[12])
+                current[key] = ticks
+                result.append(dict(name=name.split('(',1)[1],pid=int(key[0]),
+                    cpu=round(max(0,ticks-self.last.get(key,ticks))*scale,1),
+                    ram=max(0,int(fields[21]))*os.sysconf('SC_PAGE_SIZE')/G))
+            except (OSError,ValueError,IndexError):
+                continue
+        self.last = current
+        return {k:heapq.nlargest(10,result,key=lambda r:r[k]) for k in ('cpu','ram')}
+
+
+def scan(root='/', budget=25):
+    """Do not cross mounts, follow links, open file contents or request elevated access."""
+    start = time.monotonic()
+    device = os.stat(root).st_dev
+    folders, files, seen = [], [], set()
+    sizes = collections.Counter()
+    errors = count = 0
+    stack = [(root,'Other')]
+    def top(heap,item):
+        if len(heap)<12:
+            heapq.heappush(heap,item)
+        elif item>heap[0]:
+            heapq.heapreplace(heap,item)
+    while stack:
+        path, group = stack.pop()
+        if count>=250000 or time.monotonic()-start>budget:
+            break
+        try:
+            with os.scandir(path) as entries:
+                for entry in entries:
+                    count += 1
+                    if count>=250000 or time.monotonic()-start>budget:
+                        break
+                    try:
+                        s = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        errors += 1
+                        continue
+                    if s.st_dev!=device:
+                        continue
+                    if stat.S_ISDIR(s.st_mode):
+                        if entry.path in ('/proc','/dev','/sys','/run'):
+                            continue
+                        category = {'/var/lib/mysql':'MySQL','/var/log':'Logs',
+                                    '/var/www':'Web','/var/backups':'Backups'}.get(entry.path,group)
+                        stack.append((entry.path,category))
+                    elif stat.S_ISREG(s.st_mode):
+                        if s.st_nlink>1:
+                            if s.st_ino in seen:
+                                continue
+                            seen.add(s.st_ino)
+                        size = s.st_blocks*512/G
+                        sizes[group] += size
+                        sizes[path] += size
+                        top(files,(size,entry.path))
+            if sizes[path]:
+                top(folders,(sizes[path],path))
+        except OSError:
+            errors += 1
+    return dict(t=time.time(),files=sorted(files,reverse=True),folders=sorted(folders,reverse=True),
+                groups={k:sizes[k] for k in ('MySQL','Logs','Web','Backups','Other')},
+                errors=errors,truncated=bool(stack or count>=250000 or time.monotonic()-start>budget))
+
+
+def release(version):
+    url = 'https://api.github.com/repos/Amiri04NG/servercore/releases/latest'
+    with urllib.request.urlopen(url,timeout=8) as response:
+        data = json.loads(response.read(512000))
+    tag = data['tag_name']
+    if not re.fullmatch(r'v?\d{1,5}\.\d{1,5}\.\d{1,5}',tag):
+        raise ValueError('Invalid release tag')
+    return dict(tag=tag,notes=(data.get('body') or '')[:5000],available=newer(tag,version),
+                checked=time.time())
+
+
+def newer(tag,version):
+    def parts(v):
+        return tuple(map(int,v.lstrip('v').split('-')[0].split('.')))
+    return parts(tag)>parts(version) or (parts(tag)==parts(version) and '-' in version)
+
+
+def report(db,d,ssl_days,version):
+    stats = db.history(24)['stats']
+    lines = ['ServerCore · Daily report',d['hostname']]
+    for key,(_,avg,peak) in stats.items():
+        if avg is not None:
+            lines.append(f'{key.upper()} avg {avg:.1f}% · peak {peak:.1f}%')
+    lines += [f"Free: {d['disk_free']:.2f} GiB",f"Uptime: {d['uptime']/DAY:.1f} days"]
+    trend = db.forecast(d['disk_free'])
+    if trend['growth'] is not None:
+        lines.append(f"Disk growth: {trend['growth']:+.3f} GiB/day")
+    if ssl_days is not None:
+        lines.append(f'TLS: {ssl_days} days remaining')
+    with db.db() as conn:
+        for kind in ('alert','recovered'):
+            n = conn.execute('SELECT count(*) FROM events WHERE t>=? AND kind=?',
+                             (time.time()-DAY,kind)).fetchone()[0]
+            lines.append(f'{kind}: {n}')
+    return '\n'.join(lines+[version])
