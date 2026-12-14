@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.5
+
+Terminal menu options now run from 1 to 8, with 0 to exit. Full removal requires confirmation and cleans up automatic backups and panel logs. Failed password changes no longer report success.
+
 ## 2.0.4
 
 GitHub and Telegram open separately from the dashboard and settings, keeping the panel in its original tab.

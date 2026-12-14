@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.0.4` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.0.5` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 
@@ -30,7 +30,7 @@ The Live legend uses the current sample. Longer ranges show averages. CPU percen
 Already running V2 with the new terminal menu? Run `sudo ServerCore`, choose **1 — Update**, review the commit and changed files, then enter `y`. The panel restarts when runtime files change. Sign in again after the update.
 
 - **Option 1** fetches GitHub `main` over HTTPS without verifying a release signature. It backs up changed files, checks local HTTPS and attempts rollback if the check fails.
-- **Option 9 and web updates** require a signed release and a trusted key. See [update channels and limits](V2.md). Changes to the installer, dependencies and systemd units require separate deployment.
+- **Option 8 and web updates** require a signed release and a trusted key. See [update channels and limits](V2.md). Changes to the installer, dependencies and systemd units require separate deployment.
 
 ## Install
 
@@ -108,9 +108,9 @@ sudo servercore
 | 4. SSL Manager | Renew SSL or change the panel domain |
 | 5. Change Panel Port | Change the HTTPS listening port |
 | 6. Change Security Path | Change the private URL path |
-| 7. Uninstall ServerCore | Remove ServerCore and its services |
-| 8. Exit | Close the menu |
-| 9. Signed Release | Install a verified release tag |
+| 7. Uninstall ServerCore | Permanently remove the panel, credentials, history and automatic backups |
+| 8. Signed Release | Install a verified release tag |
+| 0. Exit | Close the menu |
 
 ## Telegram notifications
 
@@ -129,7 +129,7 @@ Developer Telegram: [@Amiri04Bot](https://t.me/Amiri04Bot)
 - Private runtime state and login information are stored in /var/lib/servercore.
 - The saved login information file is root-only (mode 0600).
 - Never publish /var/lib/servercore, bot tokens, passwords, password hashes, private keys or TLS certificates in GitHub issues or commits.
-- For a complete removal, choose **7 — Uninstall ServerCore** in the terminal menu and follow its confirmation prompt.
+- For a complete removal, choose **7 — Uninstall ServerCore** in the terminal menu and type `DELETE SERVERCORE`. Shared SSH and HTTP rules, shared certificates, system packages and manual backups are preserved.
 
 ## 💖 Support ServerCore
 
@@ -148,7 +148,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.0.4**
+**ServerCore · v2.0.5**
 
 Built to make Linux server monitoring and management simpler.
 

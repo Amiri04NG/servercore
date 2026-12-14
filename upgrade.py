@@ -202,7 +202,158 @@ def branch_update():
     return 0
 
 
+UNITS = ('servercore.service', 'servercore-admin.socket', 'servercore-admin@.service',
+         'servercore-admin-expire.service', 'servercore-admin-expire.timer',
+         'servercore-certbot-renew.service', 'servercore-certbot-renew.timer')
+
+
+def remove_sites(root, run):
+    apache = root/'etc/apache2'
+    disabled = {}
+    sites = ['servercore-panel.conf', 'servercore-acme.conf']
+    try:
+        for name in sites:
+            link = apache/'sites-enabled'/name
+            if link.is_symlink():
+                if link.resolve() != (apache/'sites-available'/name).resolve():
+                    raise ValueError(f'Unexpected site target: {link}')
+                disabled[link] = os.readlink(link)
+                link.unlink()
+            elif link.exists():
+                raise ValueError(f'Expected an Apache site link: {link}')
+        if disabled:
+            run('apache2ctl', 'configtest')
+            run('systemctl', 'reload', 'apache2')
+    except Exception:
+        for link, target in disabled.items():
+            if not link.is_symlink():
+                link.symlink_to(target)
+        raise
+    for name in sites:
+        (apache/'sites-available'/name).unlink(missing_ok=True)
+
+
+def remove_panel_rules(run):
+    # Match the exact rule emitted by the installer, even with inactive UFW.
+    # SSH and HTTP can be shared by other applications.
+    rules = run('ufw', 'show', 'added')
+    for line in rules.splitlines():
+        if re.fullmatch(r"ufw allow [2-5][0-9]{4}/tcp comment 'ServerCore panel'", line.strip()):
+            run('ufw', '--force', 'delete', 'allow', line.split()[2], 'comment', 'ServerCore panel')
+
+
+def purge(root, run, domains, webroot):
+    state = root/'var/lib/servercore'
+    app = root/'opt/servercore'
+    web = root/'var/www'/webroot
+    if webroot not in ('servercore-acme', 'servercore-v2-acme'):
+        raise ValueError('Unexpected ACME directory')
+    for folder in (state, app, web, root/'etc/servercore'):
+        if folder.is_symlink() or folder.is_mount():
+            raise ValueError(f'Unexpected link or mount: {folder}')
+    remove_sites(root, run)
+    units = root/'etc/systemd/system'
+    for name in ('servercore-admin.socket', 'servercore-admin-expire.timer',
+                 'servercore-certbot-renew.timer', 'servercore.service'):
+        if (units/name).exists():
+            run('systemctl', 'disable', '--now', name)
+    for name in ('servercore-admin-expire.service', 'servercore-certbot-renew.service'):
+        if (units/name).exists():
+            run('systemctl', 'stop', name)
+    run('systemctl', 'stop', 'servercore-admin@*.service')
+    # Preserve resources referenced by other sites or certificate renewals.
+    configs = [root/'etc'/service for service in ('apache2', 'nginx')]
+    refs = [p.read_text(errors='replace') for d in configs for p in d.rglob('*')
+            if p.is_file() and p.suffix not in ('.key', '.pem')]
+    for domain in domains:
+        name = admin.certificate_name(domain)
+        if (root/'etc/letsencrypt/renewal'/(name+'.conf')).is_file():
+            if any(name in text for text in refs):
+                print('Keeping shared certificate', name)
+            else:
+                run('certbot', 'delete', '--cert-name', name, '--non-interactive', '--quiet')
+    refs.extend(p.read_text(errors='replace') for p in (root/'etc/letsencrypt/renewal').glob('*.conf'))
+    if any('/var/www/'+webroot in text for text in refs):
+        print('Keeping shared ACME directory', web)
+    elif web.exists():
+        # The installer only creates the empty challenge directory hierarchy.
+        if (web/'.well-known').is_symlink():
+            raise ValueError('Unexpected ACME directory link')
+        for directory in (web/'.well-known/acme-challenge', web/'.well-known', web):
+            if directory.is_symlink() or (directory.exists() and any(directory.iterdir())):
+                print('Keeping non-empty or shared ACME directory', web)
+                break
+            if directory.exists():
+                directory.rmdir()
+    if (root/'usr/sbin/ufw').exists():
+        remove_panel_rules(run)
+    else:
+        print('UFW unavailable. Skipped firewall cleanup.')
+    if any(line.startswith('servercore:') for line in (root/'etc/passwd').read_text().splitlines()):
+        run('userdel', 'servercore')
+    if any(line.startswith('servercore:') and line.endswith(':') for line in (root/'etc/group').read_text().splitlines()):
+        run('groupdel', 'servercore')
+    for name in UNITS:
+        (units/name).unlink(missing_ok=True)
+    run('systemctl', 'daemon-reload')
+    for name in ('run/servercore-admin.sock', 'run/servercore-update.status',
+                 'etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache',
+                 'etc/servercore/release-signers'):
+        (root/name).unlink(missing_ok=True)
+    keys = root/'etc/servercore'
+    if keys.is_dir() and not any(keys.iterdir()):
+        keys.rmdir()
+    for log in (root/'var/log/apache2').glob('servercore-*.log*'):
+        if re.fullmatch(r'servercore-(access|error)\.log(?:\.\d+(?:\.gz)?)?', log.name):
+            log.unlink()
+    for backup in (root/'var/backups').glob('servercore-*'):
+        if (re.fullmatch(r'servercore-(main-)?\d{19}', backup.name) and backup.is_dir()
+                and not backup.is_symlink() and not backup.is_mount()):
+            if all(p.name in (*MAIN_FILES, 'ServerCore.cli') and p.is_file() for p in backup.iterdir()):
+                shutil.rmtree(backup)
+            else:
+                print('Keeping unrecognized backup contents', backup)
+    for folder in (state, app):
+        if folder.exists():
+            shutil.rmtree(folder)
+    for name in ('usr/local/bin/ServerCore', 'usr/local/bin/servercore',
+                 'usr/local/sbin/servercore-uninstall', 'run/lock/servercore-admin.lock'):
+        (root/name).unlink(missing_ok=True)
+
+
+def uninstall():
+    if os.geteuid() != 0:
+        sys.exit('Run as root.')
+    print('Permanently remove ServerCore, credentials, history, automatic backups, panel logs,')
+    print('services, panel firewall rules and dedicated certificates. Shared SSH and HTTP access stays.')
+    if input('Type DELETE SERVERCORE to confirm: ') != 'DELETE SERVERCORE':
+        print('Cancelled. Nothing removed.')
+        return 2
+
+    def run(*args):
+        return subprocess.check_output(args, text=True, env=dict(os.environ, LC_ALL='C'))
+
+    with open(admin.LOCK_FILE, 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            data = admin.state()
+            domains = admin.known_cert_domains(data, data['current'].get('domain', ''))
+        except (OSError, ValueError, TypeError):
+            print('Cannot identify owned certificates. Keeping certificate files.')
+            domains = []
+        if str(admin.WEB) not in ('/var/www/servercore-acme', '/var/www/servercore-v2-acme'):
+            raise ValueError('Unknown ACME webroot')
+        purge(Path('/'), run, domains, admin.WEB.name)
+    print('ServerCore removed.')
+    return 0
+
+
 if __name__=='__main__':
+    if sys.argv[1:] == ['--uninstall']:
+        try:
+            sys.exit(uninstall())
+        except Exception as error:
+            sys.exit(f'Removal incomplete: {error}')
     try:
         with open(admin.LOCK_FILE,'a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
