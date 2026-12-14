@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.1.0
+
+Version numbering now rolls over after patch 9. The terminal update prompt still defaults to Yes.
+
 ## 2.0.10
 
 Terminal Update now defaults to Yes. Press Enter to install from main or type n to cancel.

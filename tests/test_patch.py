@@ -18,6 +18,12 @@ class MainVersion(unittest.TestCase):
         (self.root/'VERSION').write_text('2.0.1')
         self.panel=features.Features(self.root,self.root,MagicMock())
 
+    def test_rollover(self):
+        for old,new in [('2.0.9','2.1.0'),('2.0.10','2.1.0'),('2.1.0','2.1.1'),('2.1.9','2.2.0')]:
+            (self.root/'VERSION').write_text(old)
+            self.assertEqual(bump(self.root,'Next update'),new)
+            self.assertTrue(monitor.newer(new,old))
+
     def test_bump(self):
         self.assertEqual(bump(self.root,'Next update'),'2.0.2')
         self.assertIn('## 2.0.2',(self.root/'CHANGELOG.md').read_text())

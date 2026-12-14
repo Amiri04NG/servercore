@@ -11,8 +11,13 @@ def bump(root, notes):
     old = version.read_text().strip()
     if not re.fullmatch(r'\d+\.\d+\.\d+(?:-dev)?', old):
         raise ValueError('Unexpected VERSION')
-    prefix, patch = old.split('-')[0].rsplit('.', 1)
-    new = f'{prefix}.{int(patch)+1}'
+    major, minor, patch = map(int, old.split('-')[0].split('.'))
+    if patch >= 9:
+        minor += 1
+        patch = 0
+    else:
+        patch += 1
+    new = f'{major}.{minor}.{patch}'
     if not notes.strip():
         raise ValueError('Add release notes')
     changelog = root/'CHANGELOG.md'
