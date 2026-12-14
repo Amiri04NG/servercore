@@ -36,11 +36,29 @@ class MainVersion(unittest.TestCase):
         self.panel.version='2.0.2'
         self.assertFalse(self.panel.get('updates','')['available'])
 
+    @patch('monitor.subprocess.check_output',side_effect=OSError())
     @patch('monitor.urllib.request.urlopen')
-    def test_version_response_and_fallback(self,fetch):
+    def test_version_response_and_fallback(self,fetch,git):
         fetch.return_value.__enter__.return_value.read.side_effect=[b'bad',b'2.0.2\n']
         self.assertEqual(monitor.main_version(),'2.0.2')
         self.assertEqual(fetch.call_count,2)
+
+    @patch('monitor.subprocess.check_output',return_value='a'*40+'\trefs/heads/main\n')
+    @patch('monitor.urllib.request.urlopen')
+    def test_version_pinned_to_main(self,fetch,git):
+        fetch.return_value.__enter__.return_value.read.return_value=b'2.0.3\n'
+        self.assertEqual(monitor.main_version(),'2.0.3')
+        self.assertIn('/'+'a'*40+'/VERSION',fetch.call_args.args[0].full_url)
+
+    @patch('monitor.subprocess.check_output',side_effect=OSError())
+    @patch('monitor.urllib.request.urlopen')
+    def test_stale_first_response(self,fetch,git):
+        fetch.return_value.__enter__.return_value.read.side_effect=[b'2.0.1',b'2.0.3']
+        self.assertEqual(monitor.main_version(),'2.0.3')
+
+    @patch('monitor.main_version',return_value='2.0.0')
+    def test_older_than_install_is_not_a_success(self,lookup):
+        self.assertIn('error',self.panel.check_main()['branch'])
 
     def test_cached_notes_are_omitted(self):
         for key in ('main_version','release'):

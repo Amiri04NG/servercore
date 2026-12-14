@@ -205,6 +205,8 @@ class Features:
             data=self.branch_info()
             try:
                 tag=monitor.main_version()
+                if monitor.newer(self.version,tag):
+                    raise ValueError('Outdated branch response')
                 data=dict(tag=tag,success=time.time())
             except (OSError,ValueError):
                 # Retain the last verified version during temporary network outages.

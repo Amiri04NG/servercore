@@ -216,10 +216,20 @@ def scan(root='/', budget=25):
 
 
 def main_version():
-    """Fetch the branch version without depending on published release tags."""
-    nonce=time.time_ns()
-    urls=('https://raw.githubusercontent.com/Amiri04NG/servercore/main/VERSION?check='+str(nonce),
-          'https://api.github.com/repos/Amiri04NG/servercore/contents/VERSION?ref=main')
+    """Resolve the same branch as the CLI, then read VERSION at its immutable SHA."""
+    repo='Amiri04NG/servercore'
+    try:
+        ref=subprocess.check_output(
+            ['/usr/bin/git','ls-remote','--exit-code','https://github.com/'+repo+'.git','refs/heads/main'],
+            env={'PATH':'/usr/bin:/bin','GIT_TERMINAL_PROMPT':'0','LC_ALL':'C'},
+            stderr=subprocess.DEVNULL,timeout=5,text=True)
+        match=re.fullmatch(r'([0-9a-f]{40})\s+refs/heads/main',ref.strip())
+        revision=match[1] if match else 'main'
+    except (OSError,ValueError,subprocess.SubprocessError):
+        revision='main'
+    urls=[f'https://raw.githubusercontent.com/{repo}/{revision}/VERSION?check={time.time_ns()}',
+          f'https://api.github.com/repos/{repo}/contents/VERSION?ref={revision}']
+    versions=[]
     for url in urls:
         try:
             request=urllib.request.Request(url,headers={'Accept':'application/vnd.github.raw+json',
@@ -227,10 +237,14 @@ def main_version():
             with urllib.request.urlopen(request,timeout=4) as response:
                 tag=response.read(128).decode('ascii').strip()
             if re.fullmatch(r'v?[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}',tag):
-                return tag.lstrip('v')
+                versions.append(tag.lstrip('v'))
+                if revision!='main':
+                    break
         except (ValueError,OSError):
             continue
-    raise ValueError('GitHub main version unavailable')
+    if not versions:
+        raise ValueError('GitHub main version unavailable')
+    return max(versions,key=lambda v:tuple(map(int,v.split('.'))))
 
 
 def release(version):

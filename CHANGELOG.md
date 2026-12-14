@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.3
+
+Check the latest main commit directly and avoid stale version results.
+
 ## 2.0.2
 
 Simplified update status and controls. Release notes remain on GitHub.
