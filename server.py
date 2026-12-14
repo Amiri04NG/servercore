@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import os, time, json, socket, threading, re, urllib.request, urllib.error, collections, math, secrets, hashlib, hmac
 import ssl
+from html import escape
 from urllib.parse import urlsplit, parse_qs
 # SERVERCORE_ACCESS_HANDOFF_V2
 # ServerCore Sanaei-inspired optimization patch v1
@@ -93,14 +94,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status);self.send_header('Content-Type',typ);self.send_header('Content-Length',str(len(b)));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'");self.end_headers();self.wfile.write(b)
     def allowed(self):
         return self.headers.get('Host','').split(':')[0] in ('localhost','127.0.0.1')
+    def html_page(self,filename):
+        page=(BASE/filename).read_text(encoding='utf-8')
+        try: version=(BASE/'VERSION').read_text(encoding='utf-8').strip()
+        except OSError: version='dev'
+        page=page.replace('__SERVERCORE_VERSION__',escape(version))
+        return self.reply(200,page.encode('utf-8'),'text/html; charset=utf-8')
+
     def do_GET(self):
         if not self.allowed(): return self.reply(403,{'error':'Local access only'})
         if self.path in ('/','/settings'):
-            page=(BASE/('index.html' if self.path=='/settings' else 'dashboard.html')).read_text(encoding='utf-8')
-            try: version=(BASE/'VERSION').read_text(encoding='utf-8').strip()
-            except OSError: version='dev'
-            page=page.replace('__SERVERCORE_VERSION__',version)
-            return self.reply(200,page.encode('utf-8'),'text/html; charset=utf-8')
+            return self.html_page('index.html' if self.path=='/settings' else 'dashboard.html')
         if self.path in ('/api/status','/api/status?live=1'):
             with lock:
                 d=dict(current)
@@ -276,7 +280,7 @@ class AuthHandler(Handler):
             handoff=parse_qs(parsed.query).get('handoff',[])
             if len(handoff)==1: return self.redeem_handoff(handoff[0])
             if not self.session():
-                return self.reply(200,(BASE/'login.html').read_bytes(),'text/html; charset=utf-8')
+                return self.html_page('login.html')
         if not self.session(): return self.reply(401,{'error':'Login required'})
         if parsed.path.startswith('/api/v2/'):
             section=parsed.path.split('/')[-1]

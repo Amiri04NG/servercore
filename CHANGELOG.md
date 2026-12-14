@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.1.1
+
+Sign-in now shows Telegram and GitHub links with icons and the installed ServerCore version.
+
 ## 2.1.0
 
 Version numbering now rolls over after patch 9. The terminal update prompt still defaults to Yes.

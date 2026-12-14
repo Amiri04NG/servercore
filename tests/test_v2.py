@@ -228,6 +228,15 @@ class Integration(unittest.TestCase):
                 panel.sampler()
             sleep.assert_called_once_with(1.9)
 
+    def test_login_footer(self):
+        page=self.call('/').decode()
+        footer=page.split('<footer class="foot">')[1].split('</footer>')[0]
+        self.assertIn('v'+(ROOT/'VERSION').read_text().strip(),footer)
+        self.assertNotIn('__SERVERCORE_VERSION__',page)
+        for link in ('https://github.com/Amiri04NG/servercore','https://t.me/Amiri04Bot'):
+            self.assertIn(f'href="{link}" target="_blank" rel="noopener noreferrer"',footer)
+        self.assertEqual(footer.count('<svg'),3)
+
     def test_protected_panel(self):
         self.call('/api/v2/history',status=401)
         self.assertIn(b'otp',self.call('/'))
