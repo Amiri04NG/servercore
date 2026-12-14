@@ -234,6 +234,22 @@ h2{font-size:clamp(20px,1.4vw,25px);line-height:1.35;font-weight:650}
  .legend button{line-height:1.3}
 }
 @media(min-width:781px) and (max-width:1070px){.metric strong{font-size:27px}.metric>svg{width:34%}}
+.log-card{scroll-margin-top:calc(var(--bar) + 16px)}
+.log-card[aria-busy]{opacity:.72;pointer-events:none}
+.log-card .btn,.log-pages select{padding:8px 13px;font-size:14px;min-height:40px}
+.log-card .btn:hover{border-color:var(--green);color:var(--green)}
+.log-pages{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.log-day{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px;margin:12px 0 4px}
+.log-day:after{content:'';height:1px;flex:1;background:var(--rule)}
+.log-row{display:grid;grid-template-columns:9ch 9rem minmax(0,1fr);align-items:baseline;gap:14px;border-bottom:1px solid var(--line);padding:13px 0;font-size:14px}
+.log-row time{font-variant-numeric:tabular-nums;color:var(--muted)}
+.log-row bdi{white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:640px){
+ .log-row{grid-template-columns:9ch 1fr;gap:5px 12px}
+ .log-row bdi{grid-column:1/-1}
+ .log-pages{width:100%;justify-content:space-between}
+ .log-card .btn,.log-pages select{padding:8px 10px}
+}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -512,15 +528,71 @@ function storage(s){
  (s.t?list(s.folders,t('Largest folders','بزرگ‌ترین پوشه‌ها'))+list(s.files,t('Largest files','بزرگ‌ترین فایل‌ها')):'')
 }
 const field=(id,label,type='text',value='',attrs='')=>`<label class="stack" style="gap:5px">${label}<input id="${id}" type="${type}" value="${esc(value)}" dir="ltr" ${attrs}></label>`
-function events(rows){
- return rows.map(r=>line(esc(r.kind)+' · '+stamp(r.t),esc(r.info))).join('')||`<small>${t('No events yet','هنوز رویدادی ثبت نشده')}</small>`
+function eventList(data,scope){
+ const {events:rows,total,page:current,pages,offset}=data
+ const locale=fa?'fa-IR':'en-GB'
+ const num=n=>n.toLocaleString(locale)
+ const day=new Intl.DateTimeFormat(locale,{weekday:'short',year:'numeric',month:'short',day:'numeric'})
+ const time=new Intl.DateTimeFormat(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})
+ const types={
+  alert:t('Alert','هشدار'),notice:t('Notice','اعلان'),recovered:t('Recovered','بهبود'),
+  daily:t('Daily report','گزارش روزانه'),error:t('Error','خطا'),login:t('Sign-in','ورود'),
+  logout:t('Sign-out','خروج'),failed:t('Failed sign-in','ورود ناموفق')
+ }
+ const title=scope==='security'?t('Sign-in history','تاریخچه ورود و خروج'):t('Notification history','تاریخچه اعلان‌ها')
+ const go=(n,label)=>button('events-'+n,label,'btn')
+ const switchView=total>10?go(current?0:1,current?t('Show less','نمایش کمتر'):t('Show all','نمایش همه')):''
+ const count=total?t(num(offset+1)+'–'+num(offset+rows.length)+' of '+num(total),num(offset+1)+' تا '+num(offset+rows.length)+' از '+num(total)):''
+ const header=`<div class="split"><h2>${title}</h2>${switchView}</div>`
+ if(!rows.length)return header+`<small>${t('No events yet','هنوز رویدادی ثبت نشده')}</small>`
+ let previous='',body=''
+ for(const r of rows){
+  const date=new Date(r.t*1000),group=day.format(date)
+  if(previous!==group){
+   body+=`<h3 class="log-day">${group}</h3>`
+   previous=group
+  }
+  const tone=({alert:'gold',error:'bad',failed:'bad',login:'green',recovered:'green'})[r.kind]||'blue'
+  body+=`<div class="log-row"><time dir="ltr" datetime="${date.toISOString()}">${time.format(date)}</time><span style="color:var(--${tone})">${esc(types[r.kind]||r.kind)}</span><bdi dir="auto">${esc(r.info)}</bdi></div>`
+ }
+ let controls=''
+ if(current&&pages>1){
+  const options=Array.from({length:pages},(_,i)=>`<option value="${i+1}" ${current===i+1?'selected':''}>${num(i+1)} / ${num(pages)}</option>`).join('')
+  controls=`<div class="log-pages">${current>1?go(current-1,t('Previous','قبلی')):'<span></span>'}<select dir="ltr" aria-label="${t('Page','صفحه')}" data-log-page>${options}</select>${current<pages?go(current+1,t('Next','بعدی')):'<span></span>'}</div>`
+ }
+ return header+`<div class="split"><small>${count}</small>${controls}</div><div>${body}</div>`+controls
 }
+function eventCard(data,scope){
+ return `<section class="card stack log-card" tabindex="-1" data-scope="${scope}" data-snapshot="${data.snapshot}" data-page="${data.page}">${eventList(data,scope)}</section>`
+}
+async function loadEvents(n){
+ const box=$('.log-card')
+ if(!box||box.hasAttribute('aria-busy'))return
+ const {scope,snapshot,page:current}=box.dataset
+ const fixed=n&&+current?'&snapshot='+snapshot:''
+ box.setAttribute('aria-busy','true')
+ try{
+  const result=await v2('events?scope='+scope+'&page='+n+fixed)
+  if(!box.isConnected)return
+  box.innerHTML=eventList(result,scope)
+  box.dataset.snapshot=result.snapshot
+  box.dataset.page=result.page
+  box.focus({preventScroll:true})
+  box.scrollIntoView({block:'start'})
+ }catch(err){
+  box.querySelectorAll('[data-log-page]').forEach(s=>s.value=current)
+  toast(err.message)
+ }finally{box.removeAttribute('aria-busy')}
+}
+document.addEventListener('change',e=>{
+ if(e.target.matches('[data-log-page]'))loadEvents(+e.target.value)
+})
 function alerts(data,c){
  const labels={cpu:'CPU',ram:'RAM',disk:t('Disk','دیسک'),ssl:t('TLS expiry · 7 days','انقضای SSL · ۷ روز'),reboot:t('Reboot','راه‌اندازی مجدد'),login:t('New login','ورود جدید'),logout:t('Sign out','خروج از پنل'),failed:t('Failed login','ورود ناموفق'),update:t('New release','نسخه جدید'),recovery:t('Resource recovery','بازگشت به حالت عادی'),daily:t('Daily report','گزارش روزانه'),panel_link:t('Include private panel URL in Telegram','ارسال لینک خصوصی پنل در تلگرام')}
  return card('Telegram',field('uid',t('User ID','شناسه کاربری'),'text',c.uid)+field('token',c.configured?t('Bot token · leave blank to keep','توکن ربات · برای حفظ توکن قبلی خالی بگذار'):t('Bot token','توکن ربات'),'password','','autocomplete="off"')+`<div class="row">${button('telegram',t('Save Telegram','ذخیره تلگرام'),'primary')}${button('test',t('Send test','ارسال آزمایشی'))}</div>`)+
  card(t('Alert preferences','تنظیم اعلان‌ها'),Object.entries(labels).map(([k,n])=>`<div class="split"><label class="row"><input type="checkbox" id="pref-${k}" ${limits[k]?'checked':''}>${n}</label>${keys.includes(k)?`<label><input id="pref-${k}_limit" type="number" min="10" max="100" value="${limits[k+'_limit']}" style="width:82px"> %</label>`:''}</div>`).join('')+
  field('pref-hour',t('Report time · UTC','ساعت گزارش · به وقت UTC'),'time',limits.hour)+button('save',t('Save preferences','ذخیره تنظیمات'),'primary'))+
- card(t('Notification history','تاریخچه اعلان‌ها'),events(data.events))
+ eventCard(data,'alerts')
 }
 function security(s){
  return card(t('Account protection','امنیت حساب'),`<div class="split"><span>${t('Two-step verification','ورود دومرحله‌ای')} · ${s.enabled?t('On','فعال'):t('Off','غیرفعال')}</span>${button(s.enabled?'disable':'start',s.enabled?t('Disable','غیرفعال‌سازی'):t('Set up','فعال‌سازی'))}</div>
@@ -529,7 +601,7 @@ function security(s){
  ${field('pref-country',t('Server country override · e.g. DE, blank for automatic','کد کشور سرور مثل DE · خالی برای تشخیص خودکار'),'text',limits.country,'maxlength="2"')}
  ${button('save',t('Save preferences','ذخیره تنظیمات'),'primary')}`)+
  card(t('Active sessions','نشست‌های فعال'),s.clients.map(r=>line(esc(r.device)+' · '+esc(r.browser)+(r.current?t(' · This session',' · این نشست'):''),esc(r.ip)+' '+nation(r.country)+' · '+stamp(r.t))).join('')+button('revoke',t('Sign out other sessions','خروج از سایر نشست‌ها')))+
- card(t('Login history','تاریخچه ورود'),events(s.events))
+ eventCard(s,'security')
 }
 function mainMessage(b){
  if(b.error)return t('Check failed','بررسی ناموفق بود')
@@ -592,7 +664,7 @@ async function render(quiet=false){
    const useCache=quiet&&rangeCache?.hours===hours&&Date.now()-rangeCache.time<30000
    const range=page==='storage'?v2('storage'):hours===0?null:useCache?rangeCache.data:v2('history?hours='+hours)
    const [status,h,p]=await Promise.all([api('status?live=1'),range,
-     quiet&&limits.cpu_limit?{prefs:limits}:v2('preferences')])
+     quiet&&limits.cpu_limit?{prefs:limits}:v2('preferences?summary=1')])
    if(id!==revision)return
    d=status;limits=p.prefs;series=status.history
    if(!config.branch)document.documentElement.setAttribute('data-update',String(!!d.has_update))
@@ -611,7 +683,7 @@ async function render(quiet=false){
    const version=(config.branch?.checked||0)>(u.branch.checked||0)?config:u
    displayVersion(version);body=updates(version)
   }else{
-   const [prefs,data]=await Promise.all([v2('preferences'),page==='security'?v2('security'):api('config')])
+   const [prefs,data]=await Promise.all([v2(page==='security'?'preferences?summary=1':'preferences'),page==='security'?v2('security'):api('config')])
    if(id!==revision)return
    limits=prefs.prefs;body=page==='security'?security(data):alerts(prefs,data)
   }
@@ -633,6 +705,7 @@ function confirmAction(action){
  dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
 }
 async function action(a){
+ if(a.startsWith('events-'))return loadEvents(+a.slice(7))
  if(a==='menu')return dialog(routes.map((_,i)=>nav(i)).join('')+extra())
  if(a==='lang')return dialog(button('choose-en','English',fa?'btn':'primary')+button('choose-fa','فارسی',fa?'primary':'btn'))
  if(a==='more')return dialog(nav(4)+nav(5)+extra())

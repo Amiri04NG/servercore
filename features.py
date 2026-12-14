@@ -177,7 +177,7 @@ class Features:
 
     def security(self,sid,sessions):
         self.clients = {k:v for k,v in self.clients.items() if k in sessions}
-        return dict(enabled=bool(self.db.get('factor')),events=self.db.events(True),
+        return dict(enabled=bool(self.db.get('factor')),**self.db.event_page(True),
                     clients=[dict(v,current=k==sid) for k,v in self.clients.items()])
 
     def factor(self,sid,sessions,op,code):
@@ -289,7 +289,18 @@ class Features:
         if path=='history':
             return self.db.history(int(parse_qs(query).get('hours',['24'])[0]))
         if path=='preferences':
-            return dict(prefs=self.prefs,events=self.db.events())
+            if query=='summary=1':
+                return dict(prefs=self.prefs)
+            return dict(prefs=self.prefs,**self.db.event_page())
+        if path=='events':
+            args=parse_qs(query,keep_blank_values=True)
+            scope=args.get('scope',[''])[0]
+            page=args.get('page',['0'])[0]
+            snapshot=args.get('snapshot',[None])[0]
+            if (scope not in ('alerts','security') or not re.fullmatch('[0-9]{1,6}',page)
+                    or (snapshot is not None and not re.fullmatch('[0-9]{1,19}',snapshot))):
+                raise ValueError('Invalid event page')
+            return self.db.event_page(scope=='security',int(page),int(snapshot) if snapshot else None)
         if path=='storage':
             return dict(self.inspection,running=self.storage_lock.locked())
         if path=='updates':

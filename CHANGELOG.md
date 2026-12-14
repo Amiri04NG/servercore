@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.8
+
+Notification and sign-in histories now group events by local date, preview ten entries and offer 25 per page with direct page selection.
+
 ## 2.0.7
 
 Telegram alerts and tests now have event-specific buttons. New sign-out alerts, focused resource charts and separate notification form saves.

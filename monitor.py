@@ -128,11 +128,28 @@ class Store:
             db.execute('INSERT INTO events VALUES(?,?,?)',(int(time.time()),kind,info))
             db.execute('DELETE FROM events WHERE rowid <= (SELECT max(rowid) FROM events)-2000')
 
-    def events(self, security=False):
+    def event_page(self, security=False, page=0, snapshot=None):
+        # Page zero is the compact view. Pin expanded pages to the same
+        # insertion boundary so newly arriving events don't repeat older rows.
         op = 'IN' if security else 'NOT IN'
+        where = f"kind {op} ('login','logout','failed') AND rowid<=?"
+        size = 25 if page else 10
         with self.db() as db:
-            return list(map(dict,db.execute(f"""SELECT * FROM events
-                WHERE kind {op} ('login','logout','failed') ORDER BY rowid DESC LIMIT 50""")))
+            db.execute('BEGIN')
+            latest = db.execute('SELECT coalesce(max(rowid),0) FROM events').fetchone()[0]
+            boundary = min(snapshot,latest) if snapshot is not None else latest
+            count = db.execute('SELECT count(*) FROM events WHERE '+where,(boundary,)).fetchone()[0]
+            pages = max(1,(count+24)//25)
+            page = min(page,pages) if count>10 else 0
+            offset = max(0,page-1)*size
+            rows = db.execute('SELECT t,kind,info FROM events WHERE '+where+
+                              ' ORDER BY t DESC,rowid DESC LIMIT ? OFFSET ?',
+                              (boundary,size,offset))
+            return dict(events=list(map(dict,rows)),total=count,page=page,pages=pages,
+                        snapshot=boundary,offset=offset)
+
+    def events(self, security=False):
+        return self.event_page(security)['events']
 
 
 class Processes:
