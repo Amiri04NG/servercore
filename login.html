@@ -15,17 +15,17 @@
 .foot{display:grid;gap:12px}
 .links,.meta,.links a,.version{display:flex;align-items:center;justify-content:center}
 .links,.meta{flex-wrap:wrap;gap:8px}
-.links a{flex:auto;gap:6px;min-height:40px;padding:5px 7px;border:1px solid #393d46;border-radius:9px;color:inherit;text-decoration:none;font-size:12px;font-weight:550}
+.links a{flex:1;gap:6px;min-height:40px;padding:5px 7px;border:1px solid #393d46;border-radius:9px;color:inherit;text-decoration:none;font-size:12px;font-weight:550}
 .links a:hover,.links a:focus-visible{background:#242f40;border-color:#77a9ff}
 .light .links a{border-color:#cad5e1}
 .light .links a:hover,.light .links a:focus-visible{background:#dcf6ec;border-color:#00694e}
 .version{gap:4px;font-variant-numeric:tabular-nums;color:#afbdd2}
-@media(max-width:385px){.links{display:grid;grid-template-columns:1fr}}
+@media(max-width:300px){.links{display:grid;grid-template-columns:1fr}}
 </style><main><div class="head"><button id="lang" type="button">فارسی</button></div><div class="logo"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z"/><path d="m8 12 3 3 5-6"/></svg></div><h1>ServerCore</h1><p id="subtitle">Secure server access</p><form id="form"><label for="pw" id="label">Password</label><div class="field"><input id="pw" type="password" autocomplete="current-password" required maxlength="128"><button type="button" id="show" aria-label="Show password"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><input id="otp" type="text" autocomplete="one-time-code" maxlength="16" dir="ltr" style="width:100%;margin-top:12px;padding:12px;border:1px solid #576376;border-radius:10px;color:inherit;background:transparent"><button id="go">Login Panel</button><p id="msg" role="status"></p></form>
 <footer class="foot">
  <div class="links" dir="ltr">
-  <a href="https://t.me/Amiri04Bot" target="_blank" rel="noopener noreferrer" aria-label="Telegram · @Amiri04Bot"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.5" fill="#229ED9"/><path fill="white" d="M5.2 11.6 18 6.5c.8-.3 1.1.1 1 .8l-1.9 10.1c-.1.8-.6 1-1.2.6l-4.4-3.2c-.5-.4-.4-.7 0-1.1l4.4-4.1c.3-.3.1-.5-.2-.3l-6.1 3.9c-.4.3-.8.4-1.4.2l-3-.9c-.7-.2-.7-.6 0-.9Z"/></svg>@Amiri04Bot</a>
-  <a href="https://github.com/Amiri04NG/servercore" target="_blank" rel="noopener noreferrer" aria-label="GitHub · Amiri04NG/servercore"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.6-1.3-1.6-.7-.5.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.7 2.2 3.3 1.6.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.3.8 1 .8 2v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z"/></svg>Amiri04NG/servercore</a>
+  <a href="https://t.me/Amiri04Bot" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.5" fill="#229ED9"/><path fill="white" d="M5.2 11.6 18 6.5c.8-.3 1.1.1 1 .8l-1.9 10.1c-.1.8-.6 1-1.2.6l-4.4-3.2c-.5-.4-.4-.7 0-1.1l4.4-4.1c.3-.3.1-.5-.2-.3l-6.1 3.9c-.4.3-.8.4-1.4.2l-3-.9c-.7-.2-.7-.6 0-.9Z"/></svg>Telegram</a>
+  <a href="https://github.com/Amiri04NG/servercore" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.6-1.3-1.6-.7-.5.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.7 2.2 3.3 1.6.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.3.8 1 .8 2v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z"/></svg>GitHub</a>
  </div>
  <div class="meta">
   <small id="foot">Encrypted connection · ServerCore</small>

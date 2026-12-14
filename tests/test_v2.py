@@ -236,6 +236,8 @@ class Integration(unittest.TestCase):
         for link in ('https://github.com/Amiri04NG/servercore','https://t.me/Amiri04Bot'):
             self.assertIn(f'href="{link}" target="_blank" rel="noopener noreferrer"',footer)
         self.assertEqual(footer.count('<svg'),3)
+        self.assertIn('</svg>Telegram</a>',footer)
+        self.assertIn('</svg>GitHub</a>',footer)
 
     def test_protected_panel(self):
         self.call('/api/v2/history',status=401)

@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.1.2
+
+Sign-in buttons display Telegram and GitHub beside their icons.
+
 ## 2.1.1
 
 Sign-in now shows Telegram and GitHub links with icons and the installed ServerCore version.
