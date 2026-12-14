@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.0.0-dev` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.0.1` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 
@@ -17,13 +17,15 @@ Watch CPU, memory and disk usage every two seconds, inspect busy processes and r
 | **Live** | Follow the last two minutes at two-second intervals. Refresh pauses in background tabs. |
 | **1h · 6h · 24h · 7d · 30d** | Compare minimum, average and peak usage. Minute aggregates survive service restarts. |
 | **Resource History** | Tap or hover for a timestamp. Select a legend item to hide its line and shaded area. |
-| **Top Processes** | Sort the top ten processes by CPU or resident memory. One fully used core counts as 100% CPU. |
+| **Top Processes** | Sort the top ten processes by CPU or resident memory. 100% CPU represents the whole server. |
 | **Storage** | Run a read-only scan, inspect large files and folders, and estimate time to full after a day of sustained growth. Restricted paths may be missing. |
 | **Security** | Enable authenticator codes, save single-use recovery codes, review login events and sign out other sessions. |
 
 Use the sidebar on desktop or **More** on mobile for GitHub and Telegram. Switch between light and dark themes or English and Persian at any time.
 
 ## Update
+
+The Live legend uses the current sample. Longer ranges show averages. CPU percentages use total host capacity, and RSS is shown as a share of installed RAM. See the [changelog](CHANGELOG.md).
 
 Already running V2 with the new terminal menu? Run `sudo ServerCore`, choose **1 — Update**, review the commit and changed files, then enter `y`. The panel restarts when runtime files change. Sign in again after the update.
 
@@ -146,7 +148,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.0.0-dev**
+**ServerCore · v2.0.1**
 
 Built to make Linux server monitoring and management simpler.
 

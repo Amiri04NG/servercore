@@ -137,12 +137,10 @@ class Store:
 class Processes:
     def __init__(self):
         self.last = {}
-        self.tick = time.monotonic()
 
-    def sample(self):
-        now = time.monotonic()
-        scale = 100/os.sysconf('SC_CLK_TCK')/max(.01,now-self.tick)
-        self.tick = now
+    def sample(self,total_ticks,ram_total):
+        # Aggregate jiffies cover every online CPU. RSS is in GiB, like ram_total.
+        scale = 100/total_ticks if total_ticks>0 else 0
         current, result = {}, []
         for path in Path('/proc').glob('[0-9]*/stat'):
             try:
@@ -152,9 +150,11 @@ class Processes:
                 key = (path.parent.name, fields[19])
                 ticks = int(fields[11])+int(fields[12])
                 current[key] = ticks
+                rss=max(0,int(fields[21]))*os.sysconf('SC_PAGE_SIZE')/G
+                delta=max(0,ticks-self.last.get(key,ticks))
                 result.append(dict(name=name.split('(',1)[1],pid=int(key[0]),
-                    cpu=round(max(0,ticks-self.last.get(key,ticks))*scale,1),
-                    ram=max(0,int(fields[21]))*os.sysconf('SC_PAGE_SIZE')/G))
+                    cpu=min(100,delta*scale),ram=rss,
+                    ram_pct=100*rss/ram_total if ram_total>0 else 0))
             except (OSError,ValueError,IndexError):
                 continue
         self.last = current
@@ -213,6 +213,38 @@ def scan(root='/', budget=25):
     return dict(t=time.time(),files=sorted(files,reverse=True),folders=sorted(folders,reverse=True),
                 groups={k:sizes[k] for k in ('MySQL','Logs','Web','Backups','Other')},
                 errors=errors,truncated=bool(stack or count>=250000 or time.monotonic()-start>budget))
+
+
+def main_version():
+    """Fetch the branch version without depending on published release tags."""
+    nonce=time.time_ns()
+    urls=('https://raw.githubusercontent.com/Amiri04NG/servercore/main/VERSION?check='+str(nonce),
+          'https://api.github.com/repos/Amiri04NG/servercore/contents/VERSION?ref=main')
+    for url in urls:
+        try:
+            request=urllib.request.Request(url,headers={'Accept':'application/vnd.github.raw+json',
+                'Cache-Control':'no-cache','User-Agent':'ServerCore'})
+            with urllib.request.urlopen(request,timeout=4) as response:
+                tag=response.read(128).decode('ascii').strip()
+            if re.fullmatch(r'v?[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}',tag):
+                return tag.lstrip('v')
+        except (ValueError,OSError):
+            continue
+    raise ValueError('GitHub main version unavailable')
+
+
+def main_notes(tag):
+    url='https://raw.githubusercontent.com/Amiri04NG/servercore/main/CHANGELOG.md?v='+tag
+    try:
+        with urllib.request.urlopen(url,timeout=3) as response:
+            changelog=response.read(32768).decode('utf-8')
+        for section in ('\n'+changelog).split('\n## '):
+            heading,_,body=section.partition('\n')
+            if heading.strip()==tag:
+                return body.strip()[:3000]
+    except (ValueError,OSError):
+        pass
+    return ''
 
 
 def release(version):

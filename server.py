@@ -14,7 +14,7 @@ CFG=STATE/'config.json'
 ADMIN_SOCKET=os.environ.get('SERVERCORE_ADMIN_SOCKET','/run/servercore-admin.sock')
 SAMPLE_SECONDS = 2
 LIVE_SECONDS = 120
-lock=threading.Lock(); history=collections.deque(maxlen=3600//SAMPLE_SECONDS+1); current={}; prev=None; cpu_ema=None
+lock=threading.Lock(); history=collections.deque(maxlen=3600//SAMPLE_SECONDS+1); current={}; prev=None
 def config():
     with lock:
         try: return json.loads(CFG.read_text())
@@ -50,22 +50,22 @@ try: OS=next(x.split('=',1)[1].strip('"') for x in Path('/etc/os-release').read_
 except (OSError,StopIteration): pass
 G=1024**3
 def sample():
-    global prev, cpu_ema
+    global prev
     cpu_now=readcpu(); cpu_old=prev; prev=cpu_now
+    total=0
     if cpu_old is None:
         raw_cpu=0.0
     else:
         total=cpu_now[0]-cpu_old[0]
         raw_cpu=100*(1-(cpu_now[1]-cpu_old[1])/total) if total>0 else 0.0
     raw_cpu=max(0.0,min(100.0,raw_cpu))
-    # Match the reference panel's light EMA smoothing without hiding the first real sample.
-    cpu=raw_cpu if cpu_ema is None or cpu_ema==0 else 0.3*raw_cpu+0.7*cpu_ema
-    cpu_ema=cpu
+    # Use the same /proc/stat interval and denominator for host and process CPU.
+    cpu=raw_cpu
     m={x.split(':')[0]:int(x.split()[1])*1024 for x in Path('/proc/meminfo').read_text().splitlines() if x.split(':')[0] in ('MemTotal','MemAvailable')}; rt=m['MemTotal']; ru=rt-m['MemAvailable']; s=os.statvfs('/'); dt=s.f_blocks*s.f_frsize; du=(s.f_blocks-s.f_bfree)*s.f_frsize; df=s.f_bavail*s.f_frsize
     disk=100*du/dt if dt else 0.0
     d=dict(t=time.time(),cpu=cpu,ram=100*ru/rt,disk=max(0.0,min(100.0,disk)),cores=os.cpu_count(),ram_total=rt/G,ram_used=ru/G,disk_total=dt/G,disk_used=du/G,disk_free=df/G,uptime=float(Path('/proc/uptime').read_text().split()[0]),hostname=HOST,ip=IP,os=OS)
     try:
-        v2.sample(d)
+        v2.sample(d,total)
     except OSError:
         d.update(processes={},trend={},country='',ssl_days=None)
     with lock:

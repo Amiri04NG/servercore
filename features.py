@@ -14,6 +14,7 @@ import struct
 import threading
 import time
 import urllib.request
+import urllib.error
 from pathlib import Path
 from urllib.parse import parse_qs
 
@@ -77,7 +78,8 @@ class Features:
         self.public_ip = ''
         self.outbound_country = ''
         self.next_location_check = 0
-        self.has_update = False
+        self.branch_lock = threading.Lock()
+        self.has_update = self.branch_info().get("available",False)
         self.proc = monitor.Processes()
         self.batch = []
         self.last_trend = self.last_scan = 0
@@ -94,14 +96,14 @@ class Features:
         self.outbound_country=egress_country()
         self.next_location_check=now+(86400 if self.outbound_country else 900)
 
-    def sample(self,d):
+    def sample(self,d,total_ticks):
         if self.batch and self.batch[0]['t']//60!=d['t']//60:
             self.db.record(self.batch)
             self.batch = []
         self.batch.append(d)
         if len(self.batch)==1 or len(self.batch)%15==0:
             self.db.record(self.batch)
-        self.processes = self.proc.sample()
+        self.processes = self.proc.sample(total_ticks,d['ram_total'])
         if d['t']-self.last_trend>60:
             self.trend = self.db.forecast(d['disk_free'])
             self.last_trend = d['t']
@@ -192,6 +194,25 @@ class Features:
         threading.Thread(target=self.storage,daemon=True).start()
         return dict(ok=True)
 
+    def branch_info(self):
+        item=self.db.get('main_version',{})
+        item['available']=bool(item.get('tag') and monitor.newer(item['tag'],self.version))
+        return item
+
+    def check_main(self):
+        with self.branch_lock:
+            data=self.branch_info()
+            try:
+                tag=monitor.main_version()
+                notes=data.get('notes','') if data.get('tag')==tag else ''
+                data=dict(tag=tag,notes=notes or monitor.main_notes(tag),success=time.time())
+            except (OSError,ValueError):
+                # Retain the last verified version during temporary network outages.
+                data['error']='unavailable'
+            data['checked']=time.time()
+            self.db.put('main_version',data)
+            return self.releases()
+
     def releases(self,refresh=False):
         if refresh and self.release_lock.acquire(False):
             try:
@@ -199,16 +220,19 @@ class Features:
                 if time.time()-old.get('checked',0)>60:
                     try:
                         data = monitor.release(self.version)
-                    except Exception:
-                        data = dict(error='Release feed unavailable or no stable release',checked=time.time())
+                    except urllib.error.HTTPError as error:
+                        data = dict(error='empty' if error.code==404 else 'unavailable',checked=time.time())
+                    except (ValueError,OSError,KeyError,TypeError):
+                        data = dict(error='unavailable',checked=time.time())
                     self.db.put('release',data)
             finally:
                 self.release_lock.release()
         result = self.db.get('release',{})
         if result.get('tag'):
             result['available'] = monitor.newer(result['tag'],self.version)
-        self.has_update=bool(result.get('available'))
-        return dict(release=result,version=self.version,
+        branch=self.branch_info()
+        self.has_update=branch['available'] or bool(result.get('available'))
+        return dict(release=result,branch=branch,available=self.has_update,version=self.version,
                     trusted=Path('/etc/servercore/release-signers').is_file(),
                     status=Path('/run/servercore-update.status').read_text()[:100]
                     if Path('/run/servercore-update.status').is_file() else '')
@@ -222,7 +246,7 @@ class Features:
         if path=='scan':
             return self.scan()
         if path=='refresh':
-            return self.releases(True)
+            return self.check_main()
         raise ValueError('Unknown action')
 
     def get(self,path,query):
@@ -237,7 +261,7 @@ class Features:
         raise ValueError('Unknown section')
 
     def alerts(self,current,config,send):
-        next_ssl = next_release = 0
+        next_ssl = next_release = next_main = 0
         last = {}
         while True:
             try:
@@ -263,6 +287,10 @@ class Features:
                     except (OSError,ValueError,KeyError,TypeError):
                         self.ssl_days = None
                 self.locate(current(),now)
+                if now>=next_main:
+                    next_main=now+300
+                    if now-self.branch_info().get('checked',0)>=60:
+                        self.check_main()
                 if now>=next_release:
                     next_release = now+6*3600
                     self.releases(True)
@@ -307,7 +335,8 @@ class Features:
         boot = self.db.get('boot')
         if boot!=self.boot and (not boot or not prefs['reboot'] or emit('boot','notice','Server restarted')):
             self.db.put('boot',self.boot)
-        release = self.releases()['release']
+        versions = self.releases()
+        release = versions['branch'] if versions['branch']['available'] else versions['release']
         if prefs['update'] and release.get('available') and self.db.get('announced')!=release['tag']:
             if emit('version','notice','Update available · '+release['tag']):
                 self.db.put('announced',release['tag'])

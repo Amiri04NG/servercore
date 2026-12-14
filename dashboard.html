@@ -215,6 +215,25 @@ h2{font-size:clamp(20px,1.4vw,25px);line-height:1.35;font-weight:650}
  .ranges button{font-size:11px;padding-inline:1px}
  nav a,nav button{font-size:10px}
 }
+.process th:first-child{width:42%}
+.process th:nth-child(2){width:23%}
+.process td:last-child bdi{white-space:nowrap}
+.process footer small{line-height:1.55}
+.version-state{border-radius:8px;padding:12px 16px;background:var(--soft);color:var(--green);font-weight:600}
+.version-state.error{color:var(--gold);background:var(--warn)}
+[data-update=true] #sheet a[href="#updates"]::after,[data-update=true] nav [data-do=more]::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 8px #60e9ad55}
+[data-update=true] nav [data-do=more]{position:relative}
+[data-update=true] nav [data-do=more]::after{position:absolute;top:3px;inset-inline-end:18%}
+@media(max-width:780px){
+ .process td:last-child small{display:block;font-size:11px}
+ .process footer{align-items:flex-start}
+ .legend .avg{display:inline}
+ .legend button{font-size:11px;gap:3px;flex-wrap:wrap}
+ .legend button bdi{display:block}
+ .legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .legend button{line-height:1.3}
+}
+@media(min-width:781px) and (max-width:1070px){.metric strong{font-size:27px}.metric>svg{width:34%}}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -315,13 +334,13 @@ function spark(key,color){
 }
 function metrics(){
  const sub=[d.cores+' vCPU',fmt(d.ram_used)+' / '+fmt(d.ram_total)+' GiB',fmt(d.disk_used)+' / '+fmt(d.disk_total)+' GiB']
- return `<div class="grid">${keys.map((k,i)=>`<div class="card metric"><h3 class="row">${icon(k)}${names()[i]}</h3><strong dir="ltr" style="color:${colors[i]};text-align:${fa?'right':'left'}">${fmt(d[k],0)}%</strong><small dir="ltr">${sub[i]}</small>${spark(k,colors[i])}</div>`).join('')}</div>`
+ return `<div class="grid">${keys.map((k,i)=>`<div class="card metric"><h3 class="row">${icon(k)}${names()[i]}</h3><strong dir="ltr" style="color:${colors[i]};text-align:${fa?'right':'left'}">${fmt(d[k])}%</strong><small dir="ltr">${sub[i]}</small>${spark(k,colors[i])}</div>`).join('')}</div>`
 }
 function tabs(items,current,prefix){
  return `<div class="tabs ${prefix==='range-'?'ranges':''}" dir="ltr">${items.map(([id,n])=>button(prefix+id,n,current===id?'active':'')).join('')}</div>`
 }
 function chart(){
- const legend=keys.map((k,i)=>`<button data-do="series-${i}" aria-pressed="${!hidden.has(i)}"><i style="color:${colors[i]}"></i>${names()[i]} <bdi><span class="avg">${t('avg','میانگین')} </span>${stats[k]?.[1]==null?'—':fmt(stats[k][1])+'%'}</bdi></button>`).join('')
+ const legend=keys.map((k,i)=>`<button data-do="series-${i}" aria-pressed="${!hidden.has(i)}"><i style="color:${colors[i]}"></i>${names()[i]} <bdi><span class="avg">${hours===0?t('now','اکنون'):t('avg','میانگین')} </span>${hours===0?fmt(d[k])+'%':stats[k]?.[1]==null?'—':fmt(stats[k][1])+'%'}</bdi></button>`).join('')
  const live=hours===0?`<small class="green" title="${t('Last 2 minutes · every 2 seconds','۲ دقیقهٔ اخیر · هر ۲ ثانیه')}">● <bdi>${clock(d.t)} · 2s</bdi></small>`:''
  return `<section class="card stack history-card"><div class="split"><div class="heading"><h2>${t('Resource History','تاریخچه مصرف')}</h2>${live}</div>${tabs([[0,t('Live','زنده')],[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],hours,'range-')}</div>
  <canvas class="chart" aria-label="CPU RAM Disk"></canvas><div class="row legend">${legend}</div>
@@ -416,9 +435,9 @@ window.onresize=()=>draw()
 let showAll=false
 function processes(){
  const all=d.processes?.[sort]||[]
- const rows=all.slice(0,showAll?10:3).map(r=>[`<span class="proc-name">${icon('gear',19)}<bdi>${esc(r.name)}</bdi> <small>#${r.pid}</small></span>`,`<bdi>${fmt(r.cpu)}%</bdi>`,`<bdi>${size(r.ram)}</bdi>`])
- return `<section class="card stack process"><div class="split"><h2>${t('Top Processes','پردازش‌های پرمصرف')}</h2>${tabs([['cpu','CPU'],['ram','RAM']],sort,'sort-')}</div>${table([t('Process','پردازش'),'CPU','RAM'],rows)}
- <footer><small>${t('100% CPU equals one core.','۱۰۰٪ پردازنده معادل یک هسته است.')}</small>${all.length>3?button('expand',showAll?t('Show less','نمایش کمتر'):t('Show all','نمایش همه')+' ('+all.length+')',''):''}</footer></section>`
+ const rows=all.slice(0,showAll?10:3).map(r=>[`<span class="proc-name">${icon('gear',19)}<bdi>${esc(r.name)}</bdi> <small>#${r.pid}</small></span>`,`<bdi>${fmt(r.cpu)}%</bdi>`,`<bdi>${fmt(r.ram_pct)}%</bdi> <small><bdi>${size(r.ram)}</bdi></small>`])
+ return `<section class="card stack process"><div class="split"><h2>${t('Top Processes','پردازش‌های پرمصرف')}</h2>${tabs([['cpu','CPU'],['ram','RAM']],sort,'sort-')}</div>${table([t('Process','پردازش'),'CPU %','RAM % · RSS'],rows)}
+ <footer><small>${t('CPU and RAM are shares of total server capacity. Process RAM includes shared pages. Visible rows may not add up to the totals above.','درصد هر پردازش سهم آن از کل ظرفیت سرور است. رم پردازش‌ها شامل حافظهٔ مشترک است و جمع ردیف‌های نمایش‌داده‌شده لزوماً با مصرف کل برابر نیست.')}</small>${all.length>3?button('expand',showAll?t('Show less','نمایش کمتر'):t('Show all','نمایش همه')+' ('+all.length+')',''):''}</footer></section>`
 }
 function identity(){
  const title=d.country_source==='egress'?t('Outbound IP location','کشور IP خروجی'):t('Server country','کشور سرور')
@@ -477,17 +496,58 @@ function security(s){
  card(t('Active sessions','نشست‌های فعال'),s.clients.map(r=>line(esc(r.device)+' · '+esc(r.browser)+(r.current?t(' · This session',' · این نشست'):''),esc(r.ip)+' '+nation(r.country)+' · '+stamp(r.t))).join('')+button('revoke',t('Sign out other sessions','خروج از سایر نشست‌ها')))+
  card(t('Login history','تاریخچه ورود'),events(s.events))
 }
+function mainMessage(b){
+ if(b.error)return t('Could not reach GitHub. Showing the last known version.','ارتباط با گیت‌هاب برقرار نشد. آخرین اطلاعات موجود نمایش داده می‌شود.')
+ if(!b.tag)return t('Checking GitHub…','در حال بررسی گیت‌هاب…')
+ if(b.available)return t('Update available','نسخهٔ جدید موجود است')+' · v'+b.tag
+ return t('No newer version on main','نسخهٔ جدیدتری در main موجود نیست')
+}
 function updates(u){
- const r=u.release
- return card('ServerCore',line(t('Installed','نسخه فعلی'),esc(u.version))+line(t('Latest stable','آخرین نسخه پایدار'),esc(r.tag||'—'))+
- line(t('Last check','آخرین بررسی'),r.checked?stamp(r.checked):'—')+
- (u.status?line(t('Update status','وضعیت به‌روزرسانی'),esc(u.status)):'')+
- (r.error?`<p>${t('No stable release found or GitHub unavailable.','نسخه پایدار پیدا نشد یا ارتباط با گیت‌هاب برقرار نیست.')}</p>`:'')+
- button('refresh',t('Check for updates','بررسی نسخه جدید'))+
- (r.available&&u.trusted?button('install',t('Back up and install','پشتیبان‌گیری و نصب'),'primary'):'')+
- (!u.trusted?`<small>${t('Installation locked until a trusted release key is configured on the server.','نصب تا زمان تنظیم کلید معتبر انتشار روی سرور قفل است.')}</small>`:'')+
- `<a rel="noreferrer" href="https://github.com/Amiri04NG/servercore/releases">GitHub Releases ↗</a>`)+
- card(t('Release notes','تغییرات نسخه'),`<pre>${esc(r.notes||'—')}</pre>`)
+ const r=u.release,b=u.branch
+ const checked=b.checked?new Date(b.checked*1000).toLocaleString(fa?'fa-IR':'en-GB'):'—'
+ const signed=r.tag?line(t('Latest release','آخرین انتشار'),esc(r.tag)):
+   `<small>${r.error==='empty'?t('No published stable release.','هنوز نسخهٔ پایدار منتشر نشده است.'):t('Stable release information unavailable.','اطلاعات انتشار پایدار در دسترس نیست.')}</small>`
+ return card('ServerCore · GitHub main',
+  `<div role="status" class="version-state ${b.error?'error':''}">${esc(mainMessage(b))}</div>`+
+  line(t('Installed','نسخهٔ نصب‌شده'),esc(u.version))+
+  line(t('Latest on main','آخرین نسخه در main'),esc(b.tag||'—'))+
+  line(t('Last attempt','آخرین بررسی'),checked)+
+  button('refresh',t('Check for updates','بررسی نسخه جدید'),'primary')+
+  (b.available?`<p>${t('Run ServerCore in your terminal, choose 1 and confirm with y. This channel does not verify release signatures.','در ترمینال ServerCore را اجرا کن، گزینهٔ ۱ را بزن و با y تأیید کن. این مسیر امضای انتشار را بررسی نمی‌کند.')}</p>`:'')+
+  (b.notes?`<h3>${t('Changes','تغییرات')} · ${esc(b.tag)}</h3><pre>${esc(b.notes)}</pre>`:'')+
+  `<a href="https://github.com/Amiri04NG/servercore/blob/main/CHANGELOG.md" rel="noreferrer" target="_blank">${t('Changelog','تاریخچهٔ تغییرات')} ↗</a>`)+
+  card(t('Signed releases','نسخه‌های امضاشده'),signed+
+  (u.status?line(t('Update status','وضعیت نصب'),esc(u.status)):'')+
+  (r.available&&u.trusted?button('install',t('Back up and install','پشتیبان‌گیری و نصب'),'primary'):'')+
+  (r.available&&!u.trusted?`<small>${t('A trusted key is required for signed web installs.','نصب نسخهٔ امضاشده از وب نیازمند کلید معتبر است.')}</small>`:'')+
+  (r.notes?`<pre>${esc(r.notes)}</pre>`:'')+
+  '<a rel="noreferrer" target="_blank" href="https://github.com/Amiri04NG/servercore/releases">GitHub Releases ↗</a>')
+}
+function displayVersion(u){
+ config=u
+ document.documentElement.setAttribute('data-update',String(!!u.available))
+}
+let checkPending
+async function checkVersion(manual=false){
+ if(checkPending)return checkPending
+ const b=manual?$('#view [data-do="refresh"]'):null
+ if(b)b.textContent=t('Checking…','در حال بررسی…')
+ checkPending=(async()=>{
+  try{
+   const u=await v2('refresh',{})
+   displayVersion(u)
+   if(page==='updates'&&!loading&&!sheet.open){
+    view.innerHTML=`<h1 class="mobile">${heading()}</h1>`+updates(u)
+   }
+   if(manual)toast(mainMessage(u.branch))
+  }catch(e){
+   if(manual)toast(e.message)
+  }finally{
+   if(b)b.textContent=t('Check for updates','بررسی نسخه جدید')
+   checkPending=null
+  }
+ })()
+ return checkPending
 }
 async function render(quiet=false){
  loading=true
@@ -506,7 +566,7 @@ async function render(quiet=false){
      quiet&&limits.cpu_limit?{prefs:limits}:v2('preferences')])
    if(id!==revision)return
    d=status;limits=p.prefs;series=status.history
-   document.documentElement.setAttribute('data-update',String(!!d.has_update))
+   if(!config.branch)document.documentElement.setAttribute('data-update',String(!!d.has_update))
    if(page==='storage'){
     body=storage(h)
     if(h.running)scanTimer=setTimeout(()=>render(true),2200)
@@ -519,7 +579,8 @@ async function render(quiet=false){
   }else if(page==='updates'){
    const u=await v2('updates')
    if(id!==revision)return
-   config=u;body=updates(u)
+   const version=(config.branch?.checked||0)>(u.branch.checked||0)?config:u
+   displayVersion(version);body=updates(version)
   }else{
    const [prefs,data]=await Promise.all([v2('preferences'),page==='security'?v2('security'):api('config')])
    if(id!==revision)return
@@ -569,7 +630,8 @@ async function action(a){
   await api('config',{token:$('#token').value.trim(),uid:$('#uid').value.trim()});toast(t('Saved','ذخیره شد'))
  }
  if(a==='test'){await api('test',{});toast(t('Test sent','ارسال شد'));return}
- if(a==='scan'||a==='refresh')await v2(a,{})
+ if(a==='refresh')return checkVersion(true)
+ if(a==='scan')await v2(a,{})
  if(['start','revoke','disable','install'].includes(a))return confirmAction(a)
  if(a.startsWith('confirm-')){
   const op=a.slice(8),password=$('#pw').value,code=$('#code')?.value.trim()
@@ -608,5 +670,16 @@ async function refresh(){
 }
 setInterval(refresh,2000)
 document.addEventListener('visibilitychange',refresh)
-render()
+async function syncVersion(){
+ if(document.hidden||checkPending)return
+ try{
+  const u=await v2('updates')
+  if(checkPending||u.branch.checked<config.branch?.checked)return
+  displayVersion(u)
+  if(page==='updates'&&!loading&&!sheet.open)await render(true)
+ }catch{}
+}
+setInterval(syncVersion,60000)
+document.addEventListener('visibilitychange',syncVersion)
+render().then(()=>checkVersion())
 </script></body></html>
