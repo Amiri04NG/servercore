@@ -86,6 +86,135 @@ progress{width:100%;height:14px}
 }
 .social{justify-content:flex-start;gap:14px;padding:13px}
 [dir=rtl] .social{justify-content:flex-end}
+/* Dashboard proportions and contrast */
+:root{--rail:clamp(222px,17vw,274px);--gutter:clamp(21px,1.9vw,38px);--bar:76px;--rule:#414955;--panel-top:#1a2028;--headrow:#252c36;--paper:#e8edf5;--bg:#10141b;--card:#151b23;--line:#303944;--muted:#bbc6d6;--green:#70e8a9;--gold:#ffbf48;--blue:#69acff}
+.light{--rule:#c7d3dd;--headrow:#edf2f7;--panel-top:#fff;--paper:#26394e}
+body{font-family:Inter,"Segoe UI",Tahoma,system-ui,sans-serif}
+html[lang=fa] body{font-family:Tahoma,"Segoe UI",sans-serif}
+header{height:var(--bar);padding-inline:0 var(--gutter);gap:10px}
+.brand{width:var(--rail);height:100%;padding-inline-start:25px;border-inline-end:1px solid var(--line);border-radius:0;font-size:clamp(22px,1.65vw,28px)}
+.brand svg{stroke-width:2.4}
+header h1{padding-inline-start:calc(var(--gutter) - 10px);font-size:clamp(28px,2.1vw,38px);font-weight:680;letter-spacing:-.7px}
+header .lang{border-inline-start:1px solid var(--rule);border-radius:0;padding:2px 6px;padding-inline-start:21px;font-size:16px}
+aside{width:var(--rail);inset-block-start:var(--bar);padding:17px 11px;background:linear-gradient(115deg,var(--card),var(--bg) 68%)}
+main{margin-inline-start:var(--rail);padding:calc(var(--bar) + 18px) var(--gutter) 50px}
+#view{max-width:none;gap:clamp(15px,1.18vw,22px)}
+nav a{font-size:clamp(16px,1.12vw,20px);padding:14px 18px;gap:16px;line-height:1.4;font-weight:500}
+nav a svg{width:23px;height:23px}
+nav a.active{background:linear-gradient(105deg,var(--soft),color-mix(in srgb,var(--soft) 76%,var(--card)));color:var(--text);box-shadow:inset 0 0 0 1px #58da9e18}
+nav a.active svg{color:var(--green)}
+aside .stack small{padding:10px 13px 0}
+[data-update=true] nav a[href="#updates"]::after{content:"";width:9px;height:9px;margin-inline-start:auto;border-radius:50%;background:var(--green);box-shadow:0 0 10px #60e9ad55}
+.card{background:linear-gradient(113deg,var(--panel-top),var(--card));border:1px solid var(--rule);border-radius:12px;box-shadow:0 4px 14px #0000000a,inset 0 1px 0 #ffffff04}
+h2{font-size:clamp(20px,1.4vw,25px);line-height:1.35;font-weight:650}
+.hostline,.hostgroup,.hostpart,.country,.online{display:flex;align-items:center}
+.hostline{flex-wrap:wrap;row-gap:11px;padding:2px 4px;line-height:1.3;color:var(--paper);font-size:clamp(16px,1.06vw,19px)}
+.hostgroup{gap:14px;min-width:0;max-width:100%;overflow-wrap:anywhere;flex-wrap:wrap}
+.hostgroup h2{color:var(--text);font-size:clamp(23px,1.65vw,30px);overflow-wrap:anywhere}
+.hostpart{gap:0;flex-wrap:wrap;row-gap:10px}
+.hostpart>*,.hostgroup .location{border-inline-start:1px solid var(--rule);padding-inline-start:clamp(15px,1.5vw,28px);margin-inline-start:clamp(15px,1.5vw,28px)}
+.hostgroup .location{margin-inline-start:5px}
+.location{padding:0;border-radius:0;font-size:inherit}
+.country{gap:9px}
+.flag{width:27px;height:18px;border-radius:3px;box-shadow:0 0 0 1px #8883;overflow:hidden;flex-shrink:0}
+.online{gap:9px;color:var(--green)}
+.online i,.legend i{width:10px;height:10px;border-radius:100%;background:currentColor;display:inline-block}
+.online i{box-shadow:0 0 9px #66ecab38}
+.grid{gap:clamp(13px,1.1vw,24px)}
+.metric{padding:16px 21px;min-height:137px}
+.metric h3{font-weight:600;font-size:clamp(17px,1.14vw,21px);line-height:1.35}
+.metric h3 svg{height:23px;width:23px}
+.metric strong{font-size:clamp(36px,2.8vw,52px);line-height:1.14;margin:12px 0 5px;letter-spacing:-1.3px;font-weight:700}
+.metric small{font-size:clamp(14px,1vw,17px);color:var(--paper)}
+.metric>svg{width:46%;height:39%;top:36%;inset-inline-end:6%;overflow:visible}
+.metric polyline{stroke-linejoin:round;stroke-linecap:round}
+.alert{background:linear-gradient(95deg,color-mix(in srgb,var(--gold) 19%,var(--card)),var(--warn));border-color:color-mix(in srgb,var(--gold) 75%,var(--rule));color:var(--text);font-size:17px;gap:14px;justify-content:flex-start}
+.alert svg{color:var(--gold)}
+.alert .cta{display:inline-flex;align-items:center;gap:10px;font-weight:500;margin-inline-start:auto;border:1px solid var(--gold);padding:5px 13px;border-radius:8px;font-size:15px}
+.history-card{gap:10px;padding:16px 22px 14px}
+.history-card .heading{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.history-card .heading small{font-size:13px;font-weight:500;line-height:1.4}
+.tabs{background:var(--card);border-color:var(--rule);gap:4px;padding:3px}
+.tabs button{font-size:15px;line-height:1.4;padding:6px 14px;border-radius:6px}
+.chart{height:clamp(215px,27vh,360px);cursor:crosshair}
+.legend{gap:clamp(10px,2vw,40px)}
+.legend button{font-size:15px;gap:8px;padding:4px;color:var(--paper)}
+.legend button[aria-pressed=false]{opacity:.42}
+#tip:empty{display:none}
+.process{padding:15px 20px;gap:12px}
+.process table{font-size:16px;table-layout:fixed;color:var(--paper)}
+.process th{background:var(--headrow);font-size:15px;color:var(--text);font-weight:600}
+.process th:first-child{width:50%;border-start-start-radius:7px;border-end-start-radius:7px}
+.process th:last-child{border-start-end-radius:7px;border-end-end-radius:7px}
+.process td,.process th{padding:9px 16px}
+.proc-name{display:flex;align-items:center;gap:12px;min-width:0}
+.proc-name bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proc-name small{color:var(--muted);font-size:12px}
+.proc-name svg{color:var(--paper)}
+.process td:nth-child(2){color:var(--green);font-weight:600}
+.process footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.process footer button{color:var(--green);padding:4px 8px;white-space:nowrap}
+[dir=rtl] .cta svg{transform:rotate(180deg)}
+@media(min-width:781px) and (max-width:1080px){
+ :root{--rail:185px;--gutter:15px}
+ .brand{font-size:19px;padding-inline-start:14px}
+ nav a{padding:12px 8px;gap:10px;font-size:15px}
+ .hostgroup h2{font-size:20px}.hostline{font-size:14px}
+ .metric{padding:14px;min-height:119px}.metric>svg{width:38%;height:32%}.metric strong{font-size:30px}
+ .metric small{font-size:12px}.tabs button{padding:5px 8px;font-size:13px}
+}
+@media(max-width:780px){
+ :root{--bar:57px;--rail:0px;--gutter:13px}
+ header{gap:1px;padding:0 9px}
+ .brand{padding:0;border:0;width:auto;font-size:19px;flex:0 1 auto;gap:6px}
+ .brand svg{width:25px}.mobile.fill{flex:1}
+ header .lang{font-size:13px;padding-inline-start:10px}
+ .mobile-menu{padding:8px 7px 8px 3px}
+ aside{width:100%;inset-block-start:auto;padding:5px 4px max(5px,env(safe-area-inset-bottom))}
+ nav a,nav button{font-size:11px;gap:5px;padding:6px 0;font-weight:500;line-height:1.3}
+ nav a.active{background:none;color:var(--green);box-shadow:none}
+ nav svg,nav a svg{width:21px;height:21px}
+ [data-update=true] nav a[href="#updates"]::after{display:none}
+ main{padding:70px 12px 100px}
+ #view{gap:11px}
+ h1.mobile{font-size:23px;line-height:1.3}h2{font-size:17px}
+ .hostline{display:grid;grid-template-columns:1fr;padding:0 2px;gap:7px;font-size:13px}
+ .hostgroup{gap:8px}.hostgroup h2{font-size:17px}.hostgroup svg{width:22px}
+ .hostgroup .location{padding-inline-start:10px;margin-inline-start:2px}
+ .hostpart{padding-inline-start:30px}
+ .hostpart>*{margin-inline-start:13px;padding-inline-start:13px}
+ .hostpart>:first-child{border:0;margin:0;padding:0}
+ .online i,.legend i{height:8px;width:8px}.country{gap:6px}.flag{width:21px;height:14px}
+ .grid{gap:8px}.metric{padding:9px 15px;min-height:0;border-radius:10px}
+ .metric h3{font-size:14px;gap:7px;line-height:1.2}
+ .metric h3 svg{width:17px;height:17px}
+ .metric strong{font-size:26px;margin:2px 0 0;letter-spacing:-.6px}
+ .metric small{font-size:12px;display:block;line-height:1.35}
+ .metric>svg{width:46%;top:30%;height:47%}
+ .history-card,.process{padding:12px;gap:9px}
+ .history-card .heading{width:100%;justify-content:space-between;gap:5px}
+ .history-card .heading small{font-size:11px}
+ .tabs button{font-size:12px;padding:6px 4px}
+ .process .tabs button{padding:4px 9px}
+ .ranges{gap:1px}.chart{height:180px}
+ .legend{gap:3px;justify-content:space-around}
+ .legend button{font-size:12px;padding:4px 0;gap:5px}
+ .legend .avg{display:none}
+ .alert{font-size:13px;padding:11px;gap:9px}
+ .alert .cta{padding:0;border:none}.cta b{display:none}
+ .process table,.process th{font-size:13px}
+ .process th,.process td{padding:8px 6px}
+ .proc-name{gap:7px}.proc-name small{display:none}
+ .process footer small{font-size:11px}.process footer button{font-size:12px}
+}
+@media(max-width:370px){
+ .brand{font-size:16px}.brand svg{width:20px}header .lang{padding-inline-start:6px}
+ header button,header a{padding:6px}.metric>svg{width:40%}
+ .process table,.process th,.legend button{font-size:11px}
+ .process td,.process th{padding:7px 3px}
+ .ranges button{font-size:11px;padding-inline:1px}
+ nav a,nav button{font-size:10px}
+}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -97,13 +226,20 @@ const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&a
 const routes=['home','history','storage','alerts','security','updates']
 const titles=()=>[t('Dashboard','داشبورد'),t('History','تاریخچه'),t('Storage','فضا'),t('Notifications','اعلان‌ها'),t('Security','امنیت'),t('Updates','به‌روزرسانی')]
 const paths={
+ menu:'M3 5h18M3 12h18M3 19h18',
+ host:'M2 5h20v7H2z M2 12h20v7H2z M5 8.5h2m-2 7h2M16 8.5h.2M19 8.5h.2M16 15.5h.2M19 15.5h.2',
+ gear:'M10 2h4l.7 2.4 2 .9 2.2-1.1 2.7 3-1.3 2 .7 2.1 2 1v3l-2.5.6-1.2 2 .7 2-3.3 2-1.7-1.6-2.4.3L11 22H8l-.6-2.4-2-1-2 .6-2-3.2L3 14.2l-.2-2L1 10.7l1.2-3.2 2.4-.1L6 5.7l-.1-2L9 2.5Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0',
+ warn:'M11 3Q12 1 13 3L23 20Q23 21 21 21H3Q1 21 1 20Z M12 9v5m0 3v.2',
+ arrow:'M9 5l7 7-7 7',
+ down:'M5 9l7 7 7-7',
+ house:'M3 10l9-8 9 8v11h-7v-7h-4v7H3z',
  logo:'M2 7 12 2 22 7 12 12Z M2 12 12 17 22 12 M2 17 12 22 22 17',
  home:'M3 19a10 10 0 1 1 18 0Z M12 14l5-6 M6 13h1 M12 6v1',
  history:'M3 3v6h6 M3 9a9 9 0 1 1 0 6 M12 7v5l4 2',
  storage:'M3 6C3 1 21 1 21 6S3 11 3 6V18C3 23 21 23 21 18V6 M3 12C3 17 21 17 21 12',
  alerts:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0',
  security:'M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M8 12l3 3 5-6',
- updates:'M21 4v6h-6 M3 20v-6h6 M21 10A9 9 0 0 0 4 7 M3 14a9 9 0 0 0 17 3',
+ updates:'M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6',
  theme:'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z',
  cpu:'M5 5h14v14H5Z M9 9h6v6H9Z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
  ram:'M2 6h20v11H2Z M6 10v3m4-3v3m4-3v3m4-3v3M6 17v2m6-2v2m6-2v2',
@@ -118,11 +254,24 @@ const table=(heads,rows)=>`<table><thead><tr>${heads.map(h=>`<th>${h}</th>`).joi
 const fmt=(n,d=1)=>n==null?'—':Number(n).toFixed(d)
 const size=n=>n==null?'—':n<1?fmt(n*1024)+' MiB':fmt(n,2)+' GiB'
 const stamp=n=>new Date(n*1000).toLocaleString(fa?'fa-IR':'en-GB',{dateStyle:'short',timeStyle:'short'})
+function flag(code){
+ const bands={DE:['#111','#dd0000','#ffce00'],NL:['#ae1c28','#fff','#21468b'],RU:['#fff','#0039a6','#d52b1e'],AT:['#ed2939','#fff','#ed2939'],PL:['#fff','#dc143c'],UA:['#0057b7','#ffd700'],ID:['#ce1126','#fff'],FR:['#002654','#fff','#ed2939'],IT:['#009246','#fff','#ce2b37'],BE:['#111','#fdda24','#ef3340'],IE:['#169b62','#fff','#ff883e']}
+ if(code==='FI'||code==='SE'||code==='DK'){
+  const [bg,c]={FI:['#fff','#003580'],SE:['#006aa7','#fecc00'],DK:['#c8102e','#fff']}[code]
+  return `<svg class="flag" aria-hidden="true" viewBox="0 0 18 11" preserveAspectRatio="none"><path fill="${bg}" d="M0 0h18v11H0z"/><path fill="${c}" d="M5 0h3v11H5z M0 4h18v3H0z" fill-rule="nonzero"/></svg>`
+ }
+ if(Object.hasOwn(bands,code)){
+  const fills=bands[code],angle=['FR','IT','BE','IE'].includes(code)?90:180
+  const stops=fills.map((c,i)=>c+' '+100*i/fills.length+'% '+100*(i+1)/fills.length+'%')
+  return `<i class="flag" aria-hidden="true" style="background:linear-gradient(${angle}deg,${stops.join(',')})"></i>`
+ }
+ return String.fromCodePoint(...[...code].map(c=>127397+c.charCodeAt(0)))
+}
 function nation(code){
  if(!/^[A-Z]{2}$/.test(code))return ''
  let name=code
  try{name=new Intl.DisplayNames([fa?'fa':'en'],{type:'region'}).of(code)}catch{}
- return String.fromCodePoint(...[...code].map(c=>127397+c.charCodeAt(0)))+' '+esc(name)
+ return `<span class="country">${flag(code)}<bdi>${esc(name)}</bdi></span>`
 }
 let toastTimer
 function toast(msg){
@@ -142,6 +291,8 @@ const keys=['cpu','ram','disk'],colors=['var(--green)','var(--blue)','var(--gold
 const names=()=>['CPU','RAM',t('Disk','دیسک')]
 function nav(i,mode=''){
  const k=routes[i]
+ if(i===0)return `<a href="#home" class="${page==='home'?'active':''}"><span class="desktop">${icon('home')}</span><span class="mobile">${icon('house')}</span><span class="desktop">${titles()[0]}</span><span class="mobile">${t('Home','خانه')}</span></a>`
+ if(i===3)return `<a href="#alerts" class="${page==='alerts'?'active':''}">${icon(k)}<span class="desktop">${titles()[3]}</span><span class="mobile">${t('Alerts','اعلان‌ها')}</span></a>`
  return `<a href="#${k}" class="${page===k?'active ':''}${mode}">${icon(k)}${titles()[i]}</a>`
 }
 const githubMark='<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.6-1.3-1.6-.7-.5.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.7 2.2 3.3 1.6.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.3.8 1 .8 2v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z"/></svg>'
@@ -151,29 +302,30 @@ function frame(){
  document.documentElement.lang=fa?'fa':'en'
  document.documentElement.dir=fa?'rtl':'ltr'
  document.documentElement.classList.toggle('light',light)
- $('header').innerHTML=`<a href="#home" class="brand" dir="ltr">${icon('logo',30)}ServerCore</a><h1 class="desktop">${heading()}</h1><span class="fill mobile"></span>${button('lang',fa?'EN':'فارسی','')}<button data-do="theme" aria-label="Theme">${icon('theme')}</button><a aria-label="Notifications" href="#alerts">${icon('alerts')}</a>`
+ $('header').innerHTML=`<button class="mobile mobile-menu" data-do="menu" aria-label="Menu">${icon('menu')}</button><a href="#home" class="brand" dir="ltr">${icon('logo',33)}ServerCore</a><h1 class="desktop">${heading()}</h1><span class="fill mobile"></span><button data-do="theme" aria-label="Theme">${icon('theme')}</button><a aria-label="Notifications" href="#alerts">${icon('alerts',23)}</a><button class="lang" data-do="lang" aria-label="${fa?'English':'فارسی'}">${fa?'FA':'EN'}${icon('down',15)}</button>`
  $('aside').innerHTML=`<nav>${routes.map((_,i)=>nav(i,i>3?'desktop':'')).join('')}${button('more',icon('more')+t('More','بیشتر'),'mobile '+(routes.indexOf(page)>3?'active':''))}</nav><div class="fill desktop"></div><div class="stack desktop" style="gap:0">${extra()}</div>`
 }
 const heading=()=>page==='home'?t('Overview','نمای کلی'):titles()[routes.indexOf(page)]
 function spark(key,color){
  const data=series.slice(-50).map(r=>r[key])
  if(data.length<2)return ''
- const low=Math.min(...data),span=Math.max(2,Math.max(...data)-low)
- const pts=data.map((n,i)=>`${i*160/(data.length-1)},${44-36*(n-low)/span}`).join(' ')
+ const low=Math.min(...data),span=Math.max(4,Math.max(...data)-low)
+ const pts=data.map((n,i)=>`${i*160/(data.length-1)},${26-32*(n-(Math.max(...data)+low)/2)/span}`).join(' ')
  return `<svg viewBox="0 0 160 52" preserveAspectRatio="none"><defs><linearGradient id="spark-${key}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".26"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><polygon points="0,52 ${pts} 160,52" fill="url(#spark-${key})"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`
 }
 function metrics(){
  const sub=[d.cores+' vCPU',fmt(d.ram_used)+' / '+fmt(d.ram_total)+' GiB',fmt(d.disk_used)+' / '+fmt(d.disk_total)+' GiB']
- return `<div class="grid">${keys.map((k,i)=>`<div class="card metric"><h3 class="row">${icon(k)}${names()[i]}</h3><strong style="color:${colors[i]}">${fmt(d[k],0)}%</strong><small dir="ltr">${sub[i]}</small>${spark(k,colors[i])}</div>`).join('')}</div>`
+ return `<div class="grid">${keys.map((k,i)=>`<div class="card metric"><h3 class="row">${icon(k)}${names()[i]}</h3><strong dir="ltr" style="color:${colors[i]};text-align:${fa?'right':'left'}">${fmt(d[k],0)}%</strong><small dir="ltr">${sub[i]}</small>${spark(k,colors[i])}</div>`).join('')}</div>`
 }
 function tabs(items,current,prefix){
  return `<div class="tabs ${prefix==='range-'?'ranges':''}" dir="ltr">${items.map(([id,n])=>button(prefix+id,n,current===id?'active':'')).join('')}</div>`
 }
 function chart(){
- return `<section class="card stack"><div class="split"><h2>${t('Resource History','تاریخچه مصرف')}</h2>${tabs([[0,t('Live','زنده')],[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],hours,'range-')}</div>
- ${hours===0?`<small class="green">${t('Last 2 minutes · every 2 seconds','۲ دقیقهٔ اخیر · هر ۲ ثانیه')} · <bdi>${clock(d.t)}</bdi></small>`:''}
- <canvas class="chart" aria-label="CPU RAM Disk"></canvas><div class="row legend">${keys.map((k,i)=>button('series-'+i,`<span style="color:${colors[i]};opacity:${hidden.has(i)?.45:1}">● ${names()[i]} ${fmt(stats[k]?.[1])}%</span>`,'')).join('')}</div>
- <small id="tip" dir="ltr" style="text-align:center">${points.length<2?t('Collecting samples…','در حال جمع‌آوری نمونه‌ها…'):t('Touch chart for details','برای جزئیات نمودار را لمس کن')}</small></section>`
+ const legend=keys.map((k,i)=>`<button data-do="series-${i}" aria-pressed="${!hidden.has(i)}"><i style="color:${colors[i]}"></i>${names()[i]} <bdi><span class="avg">${t('avg','میانگین')} </span>${stats[k]?.[1]==null?'—':fmt(stats[k][1])+'%'}</bdi></button>`).join('')
+ const live=hours===0?`<small class="green" title="${t('Last 2 minutes · every 2 seconds','۲ دقیقهٔ اخیر · هر ۲ ثانیه')}">● <bdi>${clock(d.t)} · 2s</bdi></small>`:''
+ return `<section class="card stack history-card"><div class="split"><div class="heading"><h2>${t('Resource History','تاریخچه مصرف')}</h2>${live}</div>${tabs([[0,t('Live','زنده')],[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],hours,'range-')}</div>
+ <canvas class="chart" aria-label="CPU RAM Disk"></canvas><div class="row legend">${legend}</div>
+ <small id="tip" dir="ltr" style="text-align:center">${points.length<2?t('Collecting samples…','در حال جمع‌آوری نمونه‌ها…'):''}</small></section>`
 }
 const clock=n=>new Date(n*1000).toLocaleTimeString('en-GB',{hour12:false})
 function liveHistory(rows){
@@ -191,17 +343,24 @@ function draw(cursor){
  const w=c.clientWidth,h=c.clientHeight,ratio=devicePixelRatio,ctx=c.getContext('2d')
  c.width=w*ratio;c.height=h*ratio;ctx.scale(ratio,ratio)
  const color=s=>getComputedStyle(c).getPropertyValue(s.slice(4,-1)).trim()
- const x=n=>42+(w-64)*n,y=n=>10+(h-36)*(1-n/100)
- ctx.font='11px system-ui';ctx.fillStyle=color('var(--muted)');ctx.strokeStyle=color('var(--line)')
+ const left=w<470?39:55,right=w<470?26:36
+ const x=n=>left+(w-left-right)*n,y=n=>13+(h-46)*(1-n/100)
+ ctx.font=(w<470?'11px':'14px')+' system-ui';ctx.fillStyle=color('var(--paper)');ctx.textAlign='right';ctx.strokeStyle=color('var(--line)')
  for(let i=0;i<=100;i+=20){
-  ctx.fillText(i+'%',2,y(i)+4);ctx.beginPath();ctx.moveTo(x(0),y(i));ctx.lineTo(w-4,y(i));ctx.stroke()
+  ctx.fillText(i+'%',left-10,y(i)+4);ctx.beginPath();ctx.moveTo(x(0),y(i));ctx.lineTo(x(1),y(i));ctx.stroke()
  }
  if(!points.length)return
  const end=points.at(-1).t,start=hours===0?end-d.window:points[0].t,span=end-start||1
  const label=n=>hours===0?clock(n):new Date(n*1000).toLocaleString('en-GB',span>86400?{month:'short',day:'numeric'}:{hour:'2-digit',minute:'2-digit'})
  ctx.textAlign='center'
- const ticks=w<400&&hours===0?2:w<450?3:6
- for(let j=0;j<=ticks;j++)ctx.fillText(label(start+span*j/ticks),x(j/ticks),h-4)
+ const ticks=w<400&&hours===0?2:w<500?3:w>900?8:6
+ for(let j=0;j<=ticks;j++){
+  const xx=x(j/ticks)
+  ctx.globalAlpha=.6
+  ctx.beginPath();ctx.moveTo(xx,y(100));ctx.lineTo(xx,y(0));ctx.stroke()
+  ctx.globalAlpha=1
+  ctx.fillText(label(start+span*j/ticks),xx,h-7)
+ }
  // Close each area independently so an outage leaves a visible gap.
  const gap=hours===0?5:Math.max(150,hours*3600/100)
  const traces=[]
@@ -241,25 +400,39 @@ function draw(cursor){
   }
  }
  if(cursor!=null){
-  const n=start+(cursor-42)/(w-64)*span
+  const n=start+(cursor-left)/(w-left-right)*span
   const p=points.reduce((a,b)=>Math.abs(a.t-n)<Math.abs(b.t-n)?a:b)
   const xx=x((p.t-start)/span)
-  ctx.strokeStyle=color('var(--muted)');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,10);ctx.lineTo(xx,h-26);ctx.stroke()
+  ctx.strokeStyle=color('var(--muted)');ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(100));ctx.lineTo(xx,y(0));ctx.stroke()
+  for(const [i,k] of keys.entries()){
+   if(hidden.has(i))continue
+   ctx.beginPath();ctx.arc(xx,y(p[k]),4,0,Math.PI*2);ctx.fillStyle=color(colors[i]);ctx.fill()
+  }
   $('#tip').textContent=(hours===0?clock(p.t):stamp(p.t))+' · '+keys.map((k,i)=>names()[i]+' '+fmt(p[k])+'%').join(' · ')
  }
  c.onpointermove=c.onpointerdown=e=>draw(e.clientX-c.getBoundingClientRect().left)
 }
 window.onresize=()=>draw()
+let showAll=false
 function processes(){
- const rows=(d.processes?.[sort]||[]).map(r=>[`<bdi>${esc(r.name)}</bdi> <small>${r.pid}</small>`,`<span class="green">${fmt(r.cpu)}%</span>`,size(r.ram)])
- return `<section class="card stack"><div class="split"><h2>${t('Top Processes','پردازش‌های پرمصرف')}</h2>${tabs([['cpu','CPU'],['ram','RAM']],sort,'sort-')}</div>${table([t('Process · PID','پردازش · شناسه'),'CPU','RAM'],rows)}<small>${t('100% CPU equals one core.','۱۰۰٪ پردازنده معادل یک هسته است.')}</small></section>`
+ const all=d.processes?.[sort]||[]
+ const rows=all.slice(0,showAll?10:3).map(r=>[`<span class="proc-name">${icon('gear',19)}<bdi>${esc(r.name)}</bdi> <small>#${r.pid}</small></span>`,`<bdi>${fmt(r.cpu)}%</bdi>`,`<bdi>${size(r.ram)}</bdi>`])
+ return `<section class="card stack process"><div class="split"><h2>${t('Top Processes','پردازش‌های پرمصرف')}</h2>${tabs([['cpu','CPU'],['ram','RAM']],sort,'sort-')}</div>${table([t('Process','پردازش'),'CPU','RAM'],rows)}
+ <footer><small>${t('100% CPU equals one core.','۱۰۰٪ پردازنده معادل یک هسته است.')}</small>${all.length>3?button('expand',showAll?t('Show less','نمایش کمتر'):t('Show all','نمایش همه')+' ('+all.length+')',''):''}</footer></section>`
+}
+function identity(){
+ const title=d.country_source==='egress'?t('Outbound IP location','کشور IP خروجی'):t('Server country','کشور سرور')
+ const location=nation(d.country)||t('Set country','تنظیم کشور')
+ const uptime=Math.floor(d.uptime/86400)+'d '+Math.floor(d.uptime/3600)%24+'h '+Math.floor(d.uptime/60)%60+'m'
+ return `<div class="hostline"><div class="hostgroup">${icon('host',29)}<h2 dir="auto">${esc(d.hostname)}</h2><a href="#security" title="${title}" class="location">${location}</a></div>
+ <div class="hostpart"><span class="online"><i></i>${t('Online','آنلاین')}</span><span>${t('Uptime','زمان فعالیت')} <bdi>${uptime}</bdi></span></div></div>`
 }
 function overview(){
  const days=d.trend?.days
  const alert=days!=null&&days<90?t('Disk may be full in ~','تخمین پر شدن دیسک تا حدود ')+Math.ceil(days)+t(' days',' روز دیگر'):d.disk>=limits.disk_limit?t('Disk usage is high','مصرف دیسک بالاست'):''
  const high=['cpu','ram'].filter(k=>d[k]>=limits[k+'_limit'])
- return `<div class="row"><h2>${esc(d.hostname)}</h2><span>${nation(d.country)}</span><span class="green">● ${t('Online','آنلاین')}</span><span class="muted">${t('Uptime','زمان فعالیت')} <bdi>${Math.floor(d.uptime/86400)}d ${Math.floor(d.uptime/3600)%24}h ${Math.floor(d.uptime/60)%60}m</bdi></span></div>
- ${metrics()}${alert?`<a href="#storage" class="alert">⚠ ${alert}<span>${t('View storage','بررسی فضا')} ›</span></a>`:''}
+ return `${identity()}
+ ${metrics()}${alert?`<a href="#storage" class="alert">${icon('warn',26)}${alert}<span class="cta"><b>${t('View storage','بررسی فضا')}</b>${icon('arrow',18)}</span></a>`:''}
  ${high.length?`<a class="alert" href="#history">${t('High usage','مصرف بالا')} · ${high.join(' / ').toUpperCase()}</a>`:''}
  ${d.ssl_days!=null&&d.ssl_days<=7?`<a class="alert" href="settings#access">TLS · ${d.ssl_days<0?t('Check certificate','بررسی گواهی'):d.ssl_days+t(' days left',' روز مانده')}</a>`:''}
  ${chart()}${processes()}
@@ -333,6 +506,7 @@ async function render(quiet=false){
      quiet&&limits.cpu_limit?{prefs:limits}:v2('preferences')])
    if(id!==revision)return
    d=status;limits=p.prefs;series=status.history
+   document.documentElement.setAttribute('data-update',String(!!d.has_update))
    if(page==='storage'){
     body=storage(h)
     if(h.running)scanTimer=setTimeout(()=>render(true),2200)
@@ -369,12 +543,15 @@ function confirmAction(action){
  dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
 }
 async function action(a){
+ if(a==='menu')return dialog(routes.map((_,i)=>nav(i)).join('')+extra())
+ if(a==='lang')return dialog(button('choose-en','English',fa?'btn':'primary')+button('choose-fa','فارسی',fa?'primary':'btn'))
  if(a==='more')return dialog(nav(4)+nav(5)+extra())
  if(a==='close')return sheet.close()
  if(a==='logout'){await api('logout',{});location.reload();return}
  if(a==='theme'){light=!light;localStorage.setItem('sc-v2-theme',light?'light':'dark');frame();draw();return}
- if(a==='lang'){fa=!fa;localStorage.setItem('sc-lang',fa?'fa':'en')}
+ if(a.startsWith('choose-')){sheet.close();fa=a==='choose-fa';localStorage.setItem('sc-lang',fa?'fa':'en')}
  if(a.startsWith('range-'))hours=+a.slice(6)
+ if(a==='expand'){showAll=!showAll;return render(true)}
  if(a.startsWith('sort-'))sort=a.slice(5)
  if(a.startsWith('series-')){
   const i=+a.slice(7)
@@ -413,6 +590,7 @@ async function action(a){
  await render()
 }
 document.addEventListener('click',async e=>{
+ if(e.target.closest('#sheet a'))sheet.close()
  const b=e.target.closest('[data-do]')
  if(!b)return
  b.disabled=true

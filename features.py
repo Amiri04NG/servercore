@@ -13,10 +13,26 @@ import secrets
 import struct
 import threading
 import time
+import urllib.request
 from pathlib import Path
 from urllib.parse import parse_qs
 
 import monitor
+
+
+def egress_country():
+    """Ask only about this server's outbound connection, never a visitor IP."""
+    try:
+        req=urllib.request.Request('https://www.cloudflare.com/cdn-cgi/trace',
+                                   headers={'User-Agent':'ServerCore'})
+        with urllib.request.urlopen(req,timeout=4) as response:
+            fields=response.read(4096).decode('ascii',errors='ignore').splitlines()
+        for field in fields:
+            if re.fullmatch('loc=[A-Z]{2}',field) and field[4:] not in ('XX','ZZ'):
+                return field[4:]
+    except (OSError,ValueError):
+        pass
+    return ''
 
 
 def totp(secret,counter):
@@ -59,12 +75,24 @@ class Features:
         self.ssl_days = None
         self.url = ''
         self.public_ip = ''
+        self.outbound_country = ''
+        self.next_location_check = 0
+        self.has_update = False
         self.proc = monitor.Processes()
         self.batch = []
         self.last_trend = self.last_scan = 0
         self.trend = dict(days=None,growth=None)
         self.processes = {}
         self.boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+
+    def locate(self,d,now):
+        if self.prefs['country'] or now<self.next_location_check:
+            return
+        if monitor.country(self.public_ip or d.get('ip','')):
+            self.next_location_check=now+86400
+            return
+        self.outbound_country=egress_country()
+        self.next_location_check=now+(86400 if self.outbound_country else 900)
 
     def sample(self,d):
         if self.batch and self.batch[0]['t']//60!=d['t']//60:
@@ -79,8 +107,12 @@ class Features:
             self.last_trend = d['t']
         if self.public_ip:
             d['ip'] = self.public_ip
+        manual=self.prefs['country']
+        local=monitor.country(d['ip']) if not manual else ''
         d.update(processes=self.processes,trend=self.trend,ssl_days=self.ssl_days,
-                 country=self.prefs['country'] or monitor.country(d['ip']))
+                 country=manual or local or self.outbound_country,
+                 country_source='manual' if manual else 'local' if local else 'egress',
+                 has_update=self.has_update)
 
     def client(self,handler):
         ip = handler.headers.get('X-Forwarded-For','').split(',')[-1].strip()
@@ -175,6 +207,7 @@ class Features:
         result = self.db.get('release',{})
         if result.get('tag'):
             result['available'] = monitor.newer(result['tag'],self.version)
+        self.has_update=bool(result.get('available'))
         return dict(release=result,version=self.version,
                     trusted=Path('/etc/servercore/release-signers').is_file(),
                     status=Path('/run/servercore-update.status').read_text()[:100]
@@ -229,6 +262,7 @@ class Features:
                         next_ssl = now+3600
                     except (OSError,ValueError,KeyError,TypeError):
                         self.ssl_days = None
+                self.locate(current(),now)
                 if now>=next_release:
                     next_release = now+6*3600
                     self.releases(True)
