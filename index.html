@@ -368,6 +368,14 @@ aria-label="ServerCore on GitHub">
  </article>
 </section>
 </div></main></div><script>
+function openSocialTab(event) {
+ if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+ const link = event.target.closest('a.social-link')
+ if (!link) return
+ event.preventDefault()
+ window.open(link.href, '_blank', 'noopener,noreferrer')
+}
+document.addEventListener('click', openSocialTab, true)
 const body=document.body, mobile=matchMedia('(max-width:760px)'), notif=document.querySelector('#notifications'), sub=document.querySelector('#subnav'), menu=document.querySelector('#mobileMenu');function drawer(open){body.classList.toggle('drawer-open',open);menu.setAttribute('aria-expanded',String(open));if(!open&&document.querySelector('#sidebar').contains(document.activeElement))menu.focus()}function setPage(name){if(name==="overview"&&window.settingsLoaded){location.href="./";return}for(const id of ['overview','telegram','password','access'])document.getElementById(id).hidden=id!==name;document.querySelectorAll('[data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===name);if(b.dataset.page===name)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});document.querySelector('#crumb').textContent='Dashboard / '+({overview:'Overview',telegram:'Telegram Bot',password:'Change Password',access:'Panel Access'}[name]);drawer(false)}document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>setPage(b.dataset.page));notif.onclick=()=>{const open=notif.getAttribute('aria-expanded')!=='true';notif.setAttribute('aria-expanded',String(open));sub.hidden=!open};menu.onclick=()=>drawer(!body.classList.contains('drawer-open'));document.querySelector('#backdrop').onclick=()=>drawer(false);document.querySelector('#collapse').onclick=()=>drawer(false);for(const id of ['theme','themeTop'])document.getElementById(id).onclick=()=>body.classList.toggle('light');document.addEventListener('keydown',e=>{if(e.key==='Escape')drawer(false)});mobile.addEventListener('change',()=>drawer(false));setPage('overview');
 
 const q=s=>document.querySelector(s), cards=[...document.querySelectorAll('.metric')], paths=[...document.querySelectorAll('.chartsvg path[vector-effect]')];

@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.4
+
+GitHub and Telegram open separately from the dashboard and settings, keeping the panel in its original tab.
+
 ## 2.0.3
 
 Check the latest main commit directly and avoid stale version results.

@@ -238,6 +238,14 @@ h2{font-size:clamp(20px,1.4vw,25px);line-height:1.35;font-weight:650}
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
 <script>
+function openSocialTab(event) {
+ if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+ const link = event.target.closest('a.social')
+ if (!link) return
+ event.preventDefault()
+ window.open(link.href, '_blank', 'noopener,noreferrer')
+}
+document.addEventListener('click', openSocialTab, true)
 const $=s=>document.querySelector(s), view=$('#view'), sheet=$('#sheet')
 let fa=localStorage.getItem('sc-lang')==='fa', light=localStorage.getItem('sc-v2-theme')==='light'
 const t=(en,ir)=>fa?ir:en
@@ -646,7 +654,7 @@ async function action(a){
  await render()
 }
 document.addEventListener('click',async e=>{
- if(e.target.closest('#sheet a'))sheet.close()
+ if(e.target.closest('#sheet a:not(.social)'))sheet.close()
  const b=e.target.closest('[data-do]')
  if(!b)return
  b.disabled=true
