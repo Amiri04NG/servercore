@@ -51,6 +51,20 @@ class MenuUpdate(unittest.TestCase):
         self.assertIn('updated',self.menu.read_text())
         self.assertEqual((self.app/'admin.py').read_text(),'WEB="/var/www/servercore-v2-acme"\n# updated\n')
 
+    def test_enter_installs_main(self):
+        with patch('builtins.input',return_value='') as prompt, patch.object(upgrade,'restart') as restart:
+            self.assertEqual(upgrade.branch_update(),0)
+            self.assertIn('[Y/n]',prompt.call_args.args[0])
+            restart.assert_called_once()
+        self.assertIn('updated',self.menu.read_text())
+
+    def test_invalid_or_closed_input_cancels(self):
+        with patch('builtins.input',side_effect=['N','no','maybe',' ',EOFError()]), patch.object(upgrade,'restart') as restart:
+            for _ in range(5):
+                self.assertEqual(upgrade.branch_update(),0)
+            restart.assert_not_called()
+        self.assertEqual(self.menu.read_text(),'# original\n')
+
     def test_decline_and_local_conflict(self):
         with patch('builtins.input',return_value='n'):
             self.assertEqual(upgrade.branch_update(),0)

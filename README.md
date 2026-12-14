@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.0.9` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.0.10` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 
@@ -27,7 +27,7 @@ Use the sidebar on desktop or **More** on mobile for GitHub and Telegram. Switch
 
 The Live legend uses the current sample. Longer ranges show averages. CPU percentages use total host capacity, and RSS is shown as a share of installed RAM. See the [changelog](CHANGELOG.md).
 
-Already running V2 with the new terminal menu? Run `sudo ServerCore`, choose **1 — Update**, review the commit and changed files, then enter `y`. The panel restarts when runtime files change. Sign in again after the update.
+Already running V2 with the new terminal menu? Run `sudo ServerCore`, choose **1 — Update**, review the commit and changed files, then press Enter at `[Y/n]` to install or type `n` to cancel. Older menus showing `[y/N]` require `y` for this update. The panel restarts when runtime files change. Sign in again after the update.
 
 - **Option 1** fetches GitHub `main` over HTTPS without verifying a release signature. It backs up changed files, checks local HTTPS and attempts rollback if the check fails.
 - **Option 8 and web updates** require a signed release and a trusted key. See [update channels and limits](V2.md). Changes to the installer, dependencies and systemd units require separate deployment.
@@ -150,7 +150,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.0.9**
+**ServerCore · v2.0.10**
 
 Built to make Linux server monitoring and management simpler.
 

@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.10
+
+Terminal Update now defaults to Yes. Press Enter to install from main or type n to cancel.
+
 ## 2.0.9
 
 Light mode now uses consistent backgrounds and readable resource colors. Dashboard, settings and sign-in share the saved theme.

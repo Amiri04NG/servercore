@@ -173,7 +173,11 @@ def branch_update():
         print('Panel files already current.')
         return 0
     print('Changed files: '+', '.join(sorted({p.name for p in updates})))
-    if input('Install this main commit without release signature verification? [y/N] ').strip().lower() not in ('y','yes'):
+    try:
+        answer=input('Install this main commit without release signature verification? [Y/n] ')
+    except EOFError:
+        answer='n'
+    if answer != '' and answer.strip().lower() not in ('y','yes'):
         print('Cancelled.')
         return 0
     if admin.state().get('pending'):
