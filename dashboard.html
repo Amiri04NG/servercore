@@ -516,7 +516,7 @@ function events(rows){
  return rows.map(r=>line(esc(r.kind)+' · '+stamp(r.t),esc(r.info))).join('')||`<small>${t('No events yet','هنوز رویدادی ثبت نشده')}</small>`
 }
 function alerts(data,c){
- const labels={cpu:'CPU',ram:'RAM',disk:t('Disk','دیسک'),ssl:t('TLS expiry · 7 days','انقضای SSL · ۷ روز'),reboot:t('Reboot','راه‌اندازی مجدد'),login:t('New login','ورود جدید'),failed:t('Failed login','ورود ناموفق'),update:t('New release','نسخه جدید'),recovery:t('Resource recovery','بازگشت به حالت عادی'),daily:t('Daily report','گزارش روزانه'),panel_link:t('Include private panel URL in Telegram','ارسال لینک خصوصی پنل در تلگرام')}
+ const labels={cpu:'CPU',ram:'RAM',disk:t('Disk','دیسک'),ssl:t('TLS expiry · 7 days','انقضای SSL · ۷ روز'),reboot:t('Reboot','راه‌اندازی مجدد'),login:t('New login','ورود جدید'),logout:t('Sign out','خروج از پنل'),failed:t('Failed login','ورود ناموفق'),update:t('New release','نسخه جدید'),recovery:t('Resource recovery','بازگشت به حالت عادی'),daily:t('Daily report','گزارش روزانه'),panel_link:t('Include private panel URL in Telegram','ارسال لینک خصوصی پنل در تلگرام')}
  return card('Telegram',field('uid',t('User ID','شناسه کاربری'),'text',c.uid)+field('token',c.configured?t('Bot token · leave blank to keep','توکن ربات · برای حفظ توکن قبلی خالی بگذار'):t('Bot token','توکن ربات'),'password','','autocomplete="off"')+`<div class="row">${button('telegram',t('Save Telegram','ذخیره تلگرام'),'primary')}${button('test',t('Send test','ارسال آزمایشی'))}</div>`)+
  card(t('Alert preferences','تنظیم اعلان‌ها'),Object.entries(labels).map(([k,n])=>`<div class="split"><label class="row"><input type="checkbox" id="pref-${k}" ${limits[k]?'checked':''}>${n}</label>${keys.includes(k)?`<label><input id="pref-${k}_limit" type="number" min="10" max="100" value="${limits[k+'_limit']}" style="width:82px"> %</label>`:''}</div>`).join('')+
  field('pref-hour',t('Report time · UTC','ساعت گزارش · به وقت UTC'),'time',limits.hour)+button('save',t('Save preferences','ذخیره تنظیمات'),'primary'))+
@@ -653,12 +653,27 @@ async function action(a){
    const input=$('#pref-'+k)
    if(input)prefs[k]=typeof v==='boolean'?input.checked:typeof v==='number'?+input.value:input.value.toUpperCase()
   }
-  await v2('preferences',prefs);toast(t('Saved','ذخیره شد'))
+  const saved=await v2('preferences',prefs)
+  limits=saved
+  toast(t('Saved','ذخیره شد'))
+  if(page==='alerts')return
  }
  if(a==='telegram'){
-  await api('config',{token:$('#token').value.trim(),uid:$('#uid').value.trim()});toast(t('Saved','ذخیره شد'))
+  const token=$('#token'),uid=$('#uid'),id=uid.value.trim(),secret=token.value.trim()
+  await api('config',{token:secret,uid:id})
+  uid.defaultValue=id
+  if(token.value.trim()===secret)token.value=''
+  token.closest('label').firstChild.textContent=t('Bot token · leave blank to keep','توکن ربات · برای حفظ توکن قبلی خالی بگذار')
+  toast(t('Saved','ذخیره شد'))
+  return
  }
- if(a==='test'){await api('test',{});toast(t('Test sent','ارسال شد'));return}
+ if(a==='test'){
+  if($('#token').value.trim()||$('#uid').value.trim()!==$('#uid').defaultValue)
+   return toast(t('Save Telegram settings first','اول تنظیمات تلگرام را ذخیره کنید'))
+  if($('#pref-panel_link').checked!==limits.panel_link)
+   return toast(t('Save alert preferences first','اول تنظیمات اعلان‌ها را ذخیره کنید'))
+  await api('test',{});toast(t('Test sent','ارسال شد'));return
+ }
  if(a==='refresh')return checkVersion(true)
  if(a==='scan')await v2(a,{})
  if(['start','revoke','disable','install'].includes(a))return confirmAction(a)
@@ -691,7 +706,25 @@ document.addEventListener('click',async e=>{
  }finally{b.disabled=false}
 })
 sheet.onclose=()=>{sheet.innerHTML=''}
-window.onhashchange=()=>{sheet.close();window.scrollTo(0,0);render()}
+let notificationFocus=false
+function openRoute(){
+ if(notificationFocus){
+  hidden.clear()
+  hours=0
+  notificationFocus=false
+ }
+ const [route,query]=location.hash.slice(1).split('?')
+ if(route==='history'&&query){
+  const params=new URLSearchParams(query),metric=params.get('metric')
+  const focus=metric==='cpu'||metric==='ram'
+  hours=focus?1:params.get('hours')==='24'?24:0
+  hidden=new Set(focus?keys.map((_,i)=>i).filter(i=>keys[i]!==metric):[])
+  notificationFocus=true
+  history.replaceState(null,'','#history')
+ }
+ return render()
+}
+window.onhashchange=()=>{sheet.close();window.scrollTo(0,0);openRoute()}
 async function refresh(){
  if(document.hidden||sheet.open||loading||refreshBusy||!['home','history'].includes(page))return
  refreshBusy=true
@@ -710,5 +743,5 @@ async function syncVersion(){
 }
 setInterval(syncVersion,60000)
 document.addEventListener('visibilitychange',syncVersion)
-render().then(()=>checkVersion())
+openRoute().then(()=>checkVersion())
 </script></body></html>

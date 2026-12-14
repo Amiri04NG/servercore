@@ -20,7 +20,7 @@ from pathlib import Path
 DAY = 86400
 G = 1024**3
 DEFAULTS = dict(cpu=True, ram=True, disk=True, ssl=True, reboot=True,
-                login=False, failed=False, update=True, recovery=True,
+                login=False, logout=False, failed=False, update=True, recovery=True,
                 daily=False, hour='08:00', cpu_limit=80, ram_limit=80,
                 disk_limit=80, country='', ttl=30, panel_link=False)
 
@@ -28,7 +28,8 @@ DEFAULTS = dict(cpu=True, ram=True, disk=True, ssl=True, reboot=True,
 def preferences(data):
     result = {}
     for key, default in DEFAULTS.items():
-        value = data.get(key, default)
+        # Existing installations inherit the sign-in preference until saved.
+        value = data.get(key, data.get('login', False) if key=='logout' else default)
         if type(value) is not type(default):
             raise ValueError('Invalid setting')
         if key.endswith('_limit') and not 10 <= value <= 100:
@@ -131,7 +132,7 @@ class Store:
         op = 'IN' if security else 'NOT IN'
         with self.db() as db:
             return list(map(dict,db.execute(f"""SELECT * FROM events
-                WHERE kind {op} ('login','failed') ORDER BY rowid DESC LIMIT 50""")))
+                WHERE kind {op} ('login','logout','failed') ORDER BY rowid DESC LIMIT 50""")))
 
 
 class Processes:

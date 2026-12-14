@@ -780,6 +780,8 @@ def handle(request):
     data = expire(state())
     config = valid(data["current"])
     if op == "status":
+        if request.get("url_only") is True:
+            return {"url": url(config)}
         result = dict(config)
         result["url"] = url(config)
         result["pending"] = data.get("pending", {}).get("until")

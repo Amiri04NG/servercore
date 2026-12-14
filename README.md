@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.0.6` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.0.7` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 
@@ -119,7 +119,7 @@ sudo servercore
 3. Enter your bot token and numeric Telegram user ID.
 4. Start your bot in Telegram, save the settings and send a test message.
 
-Set separate CPU, RAM and disk thresholds, choose recovery and login alerts, and schedule a daily report in UTC. Including the private panel URL in messages is optional and disabled by default.
+Choose thresholds, sign-in, sign-out and recovery alerts, then schedule reports in UTC. Save alert preferences separately from bot credentials. Enable **Include private panel URL in Telegram** only for a trusted recipient. Each alert then opens the relevant panel view. Otherwise the button opens the corresponding [guide](V2.md#telegram). Updates always link to GitHub.
 
 Developer Telegram: [@Amiri04Bot](https://t.me/Amiri04Bot)
 
@@ -148,7 +148,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.0.6**
+**ServerCore · v2.0.7**
 
 Built to make Linux server monitoring and management simpler.
 

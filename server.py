@@ -24,11 +24,10 @@ def save(d):
         tmp=CFG.with_suffix('.tmp'); fd=os.open(tmp,os.O_WRONLY|os.O_CREAT|os.O_TRUNC,0o600)
         with os.fdopen(fd,'w') as f: json.dump(d,f)
         os.replace(tmp,CFG)
-def send(c,msg,url=""):
+def send(c,msg,button):
     if not c.get('token') or not c.get('uid'): raise ValueError('Save bot token and user ID first.')
-    payload = {'chat_id':c['uid'],'text':msg}
-    if url.startswith('https://'):
-        payload['reply_markup']={'inline_keyboard':[[{'text':'ServerCore','url':url}]]}
+    payload = {'chat_id':c['uid'], 'text':msg,
+               'reply_markup':{'inline_keyboard':[[button]]}}
     req=urllib.request.Request('https://api.telegram.org/bot'+c['token']+'/sendMessage',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json'})
     try:
         with urllib.request.urlopen(req,timeout=8) as r: ok=json.load(r).get('ok')
@@ -130,7 +129,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(token,str) or not re.fullmatch(r'[0-9]{5,16}:[A-Za-z0-9_-]{20,100}',token):raise ValueError('Invalid bot token format.')
                 if not isinstance(uid,str) or not re.fullmatch(r'[1-9][0-9]{0,18}',uid):raise ValueError('Enter a positive numeric Telegram user ID.')
                 save({'token':token,'uid':uid});return self.reply(200,{'ok':True})
-            if self.path=='/api/test':send(config(),'✅ ServerCore test message\n'+HOST);return self.reply(200,{'ok':True})
+            if self.path=='/api/test':
+                send(config(),'✅ ServerCore test message\n'+HOST,v2.notification_button('test'))
+                return self.reply(200,{'ok':True})
             return self.reply(404,{'error':'Not found'})
         except ValueError as e:return self.reply(400,{'error':str(e) if not isinstance(e,json.JSONDecodeError) else 'Invalid JSON'})
         except (AssertionError,TypeError):return self.reply(400,{'error':'Invalid request'})
@@ -466,7 +467,11 @@ class AuthHandler(Handler):
             return self.reply(200,{'ok':True})
         if self.path=='/api/touch': return self.reply(200,{'ok':True})
         if self.path=='/api/logout':
-            with auth_lock: sessions.pop(sid,None)
+            with auth_lock:
+                removed=sessions.pop(sid,None)
+                v2.clients.pop(sid,None)
+            if removed is not None:
+                v2.audit('logout',v2.client(self))
             self.session_cookie='sc_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0'
             return self.reply(200,{'ok':True})
         return super().do_POST()

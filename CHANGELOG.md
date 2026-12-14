@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.7
+
+Telegram alerts and tests now have event-specific buttons. New sign-out alerts, focused resource charts and separate notification form saves.
+
 ## 2.0.6
 
 CPU, RAM and disk shading follows each line in live and historical charts, including low readings after a spike.

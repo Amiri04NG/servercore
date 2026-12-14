@@ -61,6 +61,22 @@ def consume(factor,code):
     return False
 
 
+REPO = 'https://github.com/Amiri04NG/servercore'
+# Button label, dashboard fragment, public guide when private URLs are disabled.
+ACTIONS = {
+    'login': ('Open panel', 'home', 'sessions'),
+    'logout': ('Sign in', 'home', 'sessions'),
+    'failed': ('Review sign-ins', 'security', 'sessions'),
+    'cpu': ('CPU history', 'history?metric=cpu', 'cpu'),
+    'ram': ('RAM history', 'history?metric=ram', 'ram'),
+    'disk': ('View storage', 'storage', 'disk'),
+    'ssl': ('Manage TLS', 'access', 'tls'),
+    'boot': ('Server overview', 'home', 'uptime'),
+    'report': ('24-hour history', 'history?hours=24', 'daily-report'),
+    'test': ('Notification settings', 'alerts', 'telegram'),
+}
+
+
 class Features:
     def __init__(self,state,base,admin):
         self.db = monitor.Store(state/'metrics.sqlite3')
@@ -126,6 +142,23 @@ class Features:
         device = next((k for k in ('Android','iPhone','iPad','Windows','Macintosh','Linux') if k in agent),'—')
         browser = next((k for k in ('Edg','Firefox','Chrome','Safari') if k+'/' in agent),'—')
         return dict(ip=ip,device=device,browser=browser,country=monitor.country(ip),t=time.time())
+
+    def notification_button(self, key, tag=None):
+        if key == 'version':
+            if tag and re.fullmatch(r'v?\d{1,5}\.\d{1,5}\.\d{1,5}', tag):
+                return dict(text='GitHub release', url=REPO+'/releases/tag/'+tag)
+            return dict(text='GitHub · ServerCore', url=REPO)
+        label, fragment, guide = ACTIONS[key]
+        if self.prefs['panel_link']:
+            # Resolve the current address at delivery, including immediately after
+            # startup or a port/path change. Never derive it from request headers.
+            try:
+                base = self.admin({'op':'status', 'url_only':True}, 5)['url']
+                if re.fullmatch(r'https://[A-Za-z0-9.-]+:[2-5][0-9]{4}/[A-Za-z0-9]{10,32}/',base):
+                    return dict(text=label, url=base+'#'+fragment)
+            except (OSError, ValueError, TypeError, KeyError):
+                pass
+        return dict(text='Guide · '+label, url=REPO+'/blob/main/V2.md#'+guide)
 
     def audit(self,kind,client):
         msg = ' · '.join(client[k] for k in ('ip','country','device','browser') if client[k])
@@ -307,23 +340,24 @@ class Features:
     def evaluate(self,c,d,send,now,last):
         prefs = self.prefs
         ready = bool(c.get('token') and c.get('uid'))
-        def emit(key,kind,message):
-            if now-last.get(key,0)<60:
+        def emit(key,kind,message,tag=None):
+            if key not in ('login','logout') and key in last and now-last[key]<60:
                 return False
             last[key] = now
             self.db.event(kind,message)
             if ready:
-                url = self.url if prefs['panel_link'] else ''
                 try:
-                    send(c,'ServerCore · '+d['hostname']+'\n'+message,url)
+                    text = message if key=='report' else 'ServerCore · '+d['hostname']+'\n'+message
+                    send(c,text,self.notification_button(key,tag))
                 except ValueError:
                     self.db.event('error','Telegram delivery failed')
                     return False
             return True
-        while self.todo:
+        labels = {'login':'Signed in', 'logout':'Signed out', 'failed':'Failed sign-in'}
+        for _ in range(len(self.todo)):
             kind,msg = self.todo.popleft()
             if ready and prefs[kind]:
-                emit(kind,'notice',kind+' · '+msg)
+                emit(kind,'notice',labels[kind]+' · '+msg)
         for k in ('cpu','ram','disk','ssl'):
             value = self.ssl_days if k=='ssl' else d[k]
             if not prefs[k] or value is None:
@@ -340,8 +374,9 @@ class Features:
             self.db.put('boot',self.boot)
         versions = self.releases()
         release = versions['branch'] if versions['branch']['available'] else versions['release']
-        if prefs['update'] and release.get('available') and self.db.get('announced')!=release['tag']:
-            if emit('version','notice','Update available · '+release['tag']):
+        if ready and prefs['update'] and release.get('available') and self.db.get('announced')!=release['tag']:
+            tag = None if versions['branch']['available'] else release['tag']
+            if emit('version','notice','Update available · '+release['tag'],tag):
                 self.db.put('announced',release['tag'])
         utc = datetime.datetime.fromtimestamp(now,datetime.timezone.utc)
         day = utc.date().isoformat()

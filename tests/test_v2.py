@@ -66,6 +66,50 @@ class Monitoring(unittest.TestCase):
         self.assertIn('Daily report',sent[1])
         self.assertIn('Recovered',sent[2])
 
+    def test_telegram_routes_and_recoveries(self):
+        base='https://panel.example.org:28421/Abcd123456/'
+        self.v.admin.return_value={'url':base}
+        self.v.prefs.update(panel_link=True,daily=True,hour='00:00',login=True,failed=True,logout=True)
+        self.v.ssl_days=3
+        self.db.put('boot','older')
+        self.db.put('main_version',{'tag':'99.0.0'})
+        self.v.todo.extend([('login','one'),('logout','one'),('login','two'),('failed','three')])
+        now=time.time()
+        sent=[]
+        def deliver(c,message,button):
+            self.assertNotIn(base,message)
+            self.assertTrue(button['text'])
+            sent.append(button['url'])
+        last={}
+        cfg=dict(token='fake',uid='1')
+        self.v.evaluate(cfg,dict(metric(now,95),ram=99,disk=90),deliver,now,last)
+        resources=['history?metric=cpu','history?metric=ram','storage','access']
+        routes=['home','home','home','security']+resources+['home']
+        self.assertEqual(sent,[base+'#'+r for r in routes]+[features.REPO,base+'#history?hours=24'])
+        self.v.ssl_days=30
+        sent.clear()
+        self.v.evaluate(cfg,metric(now+70),deliver,now+70,last)
+        self.assertEqual(sent,[base+'#'+r for r in resources])
+        self.assertEqual(self.v.notification_button('version','v2.5.0')['url'],
+                         features.REPO+'/releases/tag/v2.5.0')
+
+    def test_telegram_privacy_and_changed_address(self):
+        self.assertTrue(monitor.preferences({'login':True})['logout'])
+        self.assertFalse(monitor.preferences({'login':True,'logout':False})['logout'])
+        for key in features.ACTIONS:
+            button=self.v.notification_button(key)
+            self.assertTrue(button['url'].startswith(features.REPO+'/blob/main/V2.md#'))
+        self.v.admin.assert_not_called()
+        self.v.prefs['panel_link']=True
+        for port in (22222,33333):
+            base=f'https://panel.example.org:{port}/Abcd123456/'
+            self.v.admin.return_value={'url':base}
+            self.assertEqual(self.v.notification_button('test')['url'],base+'#alerts')
+        self.v.admin.return_value={'url':base+'?handoff=secret'}
+        self.assertTrue(self.v.notification_button('login')['url'].endswith('#sessions'))
+        self.v.admin.side_effect=TimeoutError()
+        self.assertTrue(self.v.notification_button('cpu')['url'].endswith('#cpu'))
+
     def test_scan_skips_links(self):
         (self.root/'file').write_bytes(b'x'*8192)
         (self.root/'link').symlink_to('/')
@@ -137,6 +181,33 @@ class Integration(unittest.TestCase):
         if path.startswith('/api/'):
             return json.loads(body)
         return body
+
+    def test_telegram_inline_keyboard_and_sign_out(self):
+        from io import BytesIO
+        v=self.panel.v2
+        base='https://panel.example.org:24444/Abcd123456/'
+        messages=[]
+        def telegram(req,timeout):
+            messages.append(json.loads(req.data))
+            return BytesIO(b'{"ok":true}')
+        config=dict(token='fake',uid='1')
+        with patch.dict(v.prefs,panel_link=True,login=True,logout=True), \
+             patch.object(v,'admin',return_value={'url':base}), \
+             patch.object(self.panel,'config',return_value=config), \
+             patch('urllib.request.urlopen',side_effect=telegram):
+            sid=self.call('/api/login',dict(password='test'))
+            self.call('/api/test',{},sid)
+            self.call('/api/logout',{},sid)
+            self.call('/api/logout',{},sid,status=401)
+            self.assertEqual(v.db.events(True)[0]['kind'],'logout')
+            v.evaluate(config,metric(time.time()),self.panel.send,time.time(),{})
+        self.assertEqual(len(messages),3)
+        for payload,fragment in zip(messages,['alerts','home','home']):
+            keys=payload['reply_markup']['inline_keyboard']
+            self.assertEqual(len(keys),1)
+            self.assertEqual(len(keys[0]),1)
+            self.assertEqual(keys[0][0]['url'],base+'#'+fragment)
+            self.assertNotIn(base,payload['text'])
 
     def test_live_window(self):
         panel=self.panel
