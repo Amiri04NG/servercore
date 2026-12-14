@@ -233,20 +233,6 @@ def main_version():
     raise ValueError('GitHub main version unavailable')
 
 
-def main_notes(tag):
-    url='https://raw.githubusercontent.com/Amiri04NG/servercore/main/CHANGELOG.md?v='+tag
-    try:
-        with urllib.request.urlopen(url,timeout=3) as response:
-            changelog=response.read(32768).decode('utf-8')
-        for section in ('\n'+changelog).split('\n## '):
-            heading,_,body=section.partition('\n')
-            if heading.strip()==tag:
-                return body.strip()[:3000]
-    except (ValueError,OSError):
-        pass
-    return ''
-
-
 def release(version):
     url = 'https://api.github.com/repos/Amiri04NG/servercore/releases/latest'
     with urllib.request.urlopen(url,timeout=8) as response:
@@ -254,7 +240,7 @@ def release(version):
     tag = data['tag_name']
     if not re.fullmatch(r'v?\d{1,5}\.\d{1,5}\.\d{1,5}',tag):
         raise ValueError('Invalid release tag')
-    return dict(tag=tag,notes=(data.get('body') or '')[:5000],available=newer(tag,version),
+    return dict(tag=tag,available=newer(tag,version),
                 checked=time.time())
 
 

@@ -497,31 +497,25 @@ function security(s){
  card(t('Login history','تاریخچه ورود'),events(s.events))
 }
 function mainMessage(b){
- if(b.error)return t('Could not reach GitHub. Showing the last known version.','ارتباط با گیت‌هاب برقرار نشد. آخرین اطلاعات موجود نمایش داده می‌شود.')
- if(!b.tag)return t('Checking GitHub…','در حال بررسی گیت‌هاب…')
- if(b.available)return t('Update available','نسخهٔ جدید موجود است')+' · v'+b.tag
- return t('No newer version on main','نسخهٔ جدیدتری در main موجود نیست')
+ if(b.error)return t('Check failed','بررسی ناموفق بود')
+ if(!b.tag)return t('Checking…','در حال بررسی…')
+ if(b.available)return t('Update available','نسخهٔ جدید موجود است')
+ return t('Up to date','به‌روز است')
 }
 function updates(u){
  const r=u.release,b=u.branch
  const checked=b.checked?new Date(b.checked*1000).toLocaleString(fa?'fa-IR':'en-GB'):'—'
- const signed=r.tag?line(t('Latest release','آخرین انتشار'),esc(r.tag)):
-   `<small>${r.error==='empty'?t('No published stable release.','هنوز نسخهٔ پایدار منتشر نشده است.'):t('Stable release information unavailable.','اطلاعات انتشار پایدار در دسترس نیست.')}</small>`
- return card('ServerCore · GitHub main',
+ const signed=r.available?card(t('Signed release','نسخهٔ امضاشده'),
+  line(t('Version','نسخه'),esc(r.tag))+
+  (u.trusted?button('install',t('Back up and install','پشتیبان‌گیری و نصب'),'primary'):
+   line(t('Installation','نصب'),t('Signing key required','نیازمند کلید امضا')))):''
+ return card('ServerCore',
   `<div role="status" class="version-state ${b.error?'error':''}">${esc(mainMessage(b))}</div>`+
   line(t('Installed','نسخهٔ نصب‌شده'),esc(u.version))+
-  line(t('Latest on main','آخرین نسخه در main'),esc(b.tag||'—'))+
-  line(t('Last attempt','آخرین بررسی'),checked)+
-  button('refresh',t('Check for updates','بررسی نسخه جدید'),'primary')+
-  (b.available?`<p>${t('Run ServerCore in your terminal, choose 1 and confirm with y. This channel does not verify release signatures.','در ترمینال ServerCore را اجرا کن، گزینهٔ ۱ را بزن و با y تأیید کن. این مسیر امضای انتشار را بررسی نمی‌کند.')}</p>`:'')+
-  (b.notes?`<h3>${t('Changes','تغییرات')} · ${esc(b.tag)}</h3><pre>${esc(b.notes)}</pre>`:'')+
-  `<a href="https://github.com/Amiri04NG/servercore/blob/main/CHANGELOG.md" rel="noreferrer" target="_blank">${t('Changelog','تاریخچهٔ تغییرات')} ↗</a>`)+
-  card(t('Signed releases','نسخه‌های امضاشده'),signed+
-  (u.status?line(t('Update status','وضعیت نصب'),esc(u.status)):'')+
-  (r.available&&u.trusted?button('install',t('Back up and install','پشتیبان‌گیری و نصب'),'primary'):'')+
-  (r.available&&!u.trusted?`<small>${t('A trusted key is required for signed web installs.','نصب نسخهٔ امضاشده از وب نیازمند کلید معتبر است.')}</small>`:'')+
-  (r.notes?`<pre>${esc(r.notes)}</pre>`:'')+
-  '<a rel="noreferrer" target="_blank" href="https://github.com/Amiri04NG/servercore/releases">GitHub Releases ↗</a>')
+  line(b.error?t('Last known version','آخرین نسخهٔ ثبت‌شده'):t('Latest version','آخرین نسخه'),esc(b.tag||'—'))+
+  line(t('Last checked','آخرین بررسی'),checked)+
+  (u.status?line(t('Installation status','وضعیت نصب'),esc(u.status)):'')+
+  button('refresh',t('Check for updates','بررسی نسخه جدید'),'primary'))+signed
 }
 function displayVersion(u){
  config=u
@@ -539,7 +533,7 @@ async function checkVersion(manual=false){
    if(page==='updates'&&!loading&&!sheet.open){
     view.innerHTML=`<h1 class="mobile">${heading()}</h1>`+updates(u)
    }
-   if(manual)toast(mainMessage(u.branch))
+   if(manual&&page!=='updates')toast(mainMessage(u.branch))
   }catch(e){
    if(manual)toast(e.message)
   }finally{

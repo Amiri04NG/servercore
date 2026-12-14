@@ -196,6 +196,7 @@ class Features:
 
     def branch_info(self):
         item=self.db.get('main_version',{})
+        item.pop('notes',None)
         item['available']=bool(item.get('tag') and monitor.newer(item['tag'],self.version))
         return item
 
@@ -204,8 +205,7 @@ class Features:
             data=self.branch_info()
             try:
                 tag=monitor.main_version()
-                notes=data.get('notes','') if data.get('tag')==tag else ''
-                data=dict(tag=tag,notes=notes or monitor.main_notes(tag),success=time.time())
+                data=dict(tag=tag,success=time.time())
             except (OSError,ValueError):
                 # Retain the last verified version during temporary network outages.
                 data['error']='unavailable'
@@ -228,6 +228,7 @@ class Features:
             finally:
                 self.release_lock.release()
         result = self.db.get('release',{})
+        result.pop('notes',None)
         if result.get('tag'):
             result['available'] = monitor.newer(result['tag'],self.version)
         branch=self.branch_info()

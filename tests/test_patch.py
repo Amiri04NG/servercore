@@ -22,13 +22,12 @@ class MainVersion(unittest.TestCase):
         self.assertEqual(bump(self.root,'Next update'),'2.0.2')
         self.assertIn('## 2.0.2',(self.root/'CHANGELOG.md').read_text())
 
-    @patch('monitor.main_notes',return_value='Changed')
     @patch('monitor.main_version',side_effect=['2.0.1','2.0.2',OSError()])
-    def test_manual_refresh_and_install(self,lookup,notes):
+    def test_manual_refresh_and_install(self,lookup):
         self.assertFalse(self.panel.post('refresh',{})['available'])
         data=self.panel.post('refresh',{})
         self.assertTrue(data['available'])
-        self.assertEqual(data['branch']['notes'],'Changed')
+        self.assertNotIn('notes',data['branch'])
         self.assertTrue(self.panel.has_update)
         failed=self.panel.check_main()
         self.assertTrue(failed['available'])
@@ -43,10 +42,13 @@ class MainVersion(unittest.TestCase):
         self.assertEqual(monitor.main_version(),'2.0.2')
         self.assertEqual(fetch.call_count,2)
 
-    @patch('monitor.urllib.request.urlopen')
-    def test_changelog(self,fetch):
-        fetch.return_value.__enter__.return_value.read.return_value=b'# ServerCore\n\n## 2.0.2\n\nNew\n\n## 2.0.1\n\nOld'
-        self.assertEqual(monitor.main_notes('2.0.2'),'New')
+    def test_cached_notes_are_omitted(self):
+        for key in ('main_version','release'):
+            self.panel.db.put(key,dict(tag='2.0.2',notes='Old release text'))
+        result=self.panel.releases()
+        for key in ('branch','release'):
+            self.assertNotIn('notes',result[key])
+            self.assertTrue(result[key]['available'])
 
     def test_process_share_of_total_ticks_and_ram(self):
         proc=monitor.Processes()

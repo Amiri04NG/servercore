@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.0.1` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.0.2` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 
@@ -148,7 +148,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.0.1**
+**ServerCore · v2.0.2**
 
 Built to make Linux server monitoring and management simpler.
 
