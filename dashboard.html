@@ -2,10 +2,26 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
 <title>ServerCore</title>
+<script>try{document.documentElement.classList.toggle('light',localStorage.getItem('sc-v2-theme')==='light')}catch{}</script>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;--bg:#0e1117;--card:#171c24;--line:#303846;--text:#f2f5fa;--muted:#a2afc2;--green:#60e9ad;--blue:#6aaaff;--gold:#ffb744;--soft:#183730;--warn:#332617;--bad:#fa8078}
-.light{color-scheme:light;--bg:#f1f5f8;--card:#fff;--line:#d6dfe7;--text:#142231;--muted:#52677b;--green:#007653;--blue:#195dca;--gold:#a95a00;--soft:#d9f6ec;--warn:#fff3dd;--bad:#be2333}
+:root{
+ color-scheme:dark;
+ --bg:#10141b;--card:#151b23;--panel-top:#1a2028;--headrow:#252c36;
+ --line:#303944;--rule:#414955;--text:#f2f5fa;--paper:#e8edf5;--muted:#bbc6d6;
+ --green:#70e8a9;--blue:#69acff;--gold:#ffbf48;--soft:#183730;--warn:#332617;--bad:#fa8078
+}
+:root.light{
+ color-scheme:light;
+ --bg:#f3f6fa;--card:#ffffff;--panel-top:#ffffff;--headrow:#edf2f7;
+ --line:#dce3eb;--rule:#cad5e1;--text:#142231;--paper:#26394e;--muted:#506278;
+ --green:#00694e;--blue:#195dca;--gold:#924e00;--soft:#dcf6ec;--warn:#fff3dd;--bad:#b52236
+}
+:root.light header,:root.light aside{background:var(--card)}
+:root.light .card{box-shadow:0 3px 12px #20365309}
+:root.light #sheet::backdrop{background:#14223166}
+:root.light .legend button[aria-pressed=false]{opacity:1;color:var(--muted);text-decoration:line-through}
+:root.light :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,Tahoma,sans-serif;font-variant-numeric:tabular-nums}
 button,input,select,a{font:inherit;color:inherit;accent-color:var(--green)}
 a,button{display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;background:none;text-decoration:none;border:0;border-radius:9px;transition:background .18s;padding:9px 12px}
@@ -87,8 +103,7 @@ progress{width:100%;height:14px}
 .social{justify-content:flex-start;gap:14px;padding:13px}
 [dir=rtl] .social{justify-content:flex-end}
 /* Dashboard proportions and contrast */
-:root{--rail:clamp(222px,17vw,274px);--gutter:clamp(21px,1.9vw,38px);--bar:76px;--rule:#414955;--panel-top:#1a2028;--headrow:#252c36;--paper:#e8edf5;--bg:#10141b;--card:#151b23;--line:#303944;--muted:#bbc6d6;--green:#70e8a9;--gold:#ffbf48;--blue:#69acff}
-.light{--rule:#c7d3dd;--headrow:#edf2f7;--panel-top:#fff;--paper:#26394e}
+:root{--rail:clamp(222px,17vw,274px);--gutter:clamp(21px,1.9vw,38px);--bar:76px}
 body{font-family:Inter,"Segoe UI",Tahoma,system-ui,sans-serif}
 html[lang=fa] body{font-family:Tahoma,"Segoe UI",sans-serif}
 header{height:var(--bar);padding-inline:0 var(--gutter);gap:10px}
@@ -263,7 +278,7 @@ function openSocialTab(event) {
 }
 document.addEventListener('click', openSocialTab, true)
 const $=s=>document.querySelector(s), view=$('#view'), sheet=$('#sheet')
-let fa=localStorage.getItem('sc-lang')==='fa', light=localStorage.getItem('sc-v2-theme')==='light'
+let fa=localStorage.getItem('sc-lang')==='fa', light=document.documentElement.classList.contains('light')
 const t=(en,ir)=>fa?ir:en
 const esc=v=>String(v??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]))
 const routes=['home','history','storage','alerts','security','updates']
@@ -283,6 +298,7 @@ const paths={
  alerts:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4z M10 20q2 3 4 0',
  security:'M12 2 3 6v5q1 7 9 11 8-4 9-11V6Z M8 12l3 3 5-6',
  updates:'M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
  theme:'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z',
  cpu:'M5 5h14v14H5Z M9 9h6v6H9Z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
  ram:'M2 6h20v11H2Z M6 10v3m4-3v3m4-3v3m4-3v3M6 17v2m6-2v2m6-2v2',
@@ -345,7 +361,7 @@ function frame(){
  document.documentElement.lang=fa?'fa':'en'
  document.documentElement.dir=fa?'rtl':'ltr'
  document.documentElement.classList.toggle('light',light)
- $('header').innerHTML=`<button class="mobile mobile-menu" data-do="menu" aria-label="Menu">${icon('menu')}</button><a href="#home" class="brand" dir="ltr">${icon('logo',33)}ServerCore</a><h1 class="desktop">${heading()}</h1><span class="fill mobile"></span><button data-do="theme" aria-label="Theme">${icon('theme')}</button><a aria-label="Notifications" href="#alerts">${icon('alerts',23)}</a><button class="lang" data-do="lang" aria-label="${fa?'English':'فارسی'}">${fa?'FA':'EN'}${icon('down',15)}</button>`
+ $('header').innerHTML=`<button class="mobile mobile-menu" data-do="menu" aria-label="Menu">${icon('menu')}</button><a href="#home" class="brand" dir="ltr">${icon('logo',33)}ServerCore</a><h1 class="desktop">${heading()}</h1><span class="fill mobile"></span><button data-do="theme" aria-label="${light?t('Dark theme','تم تیره'):t('Light theme','تم روشن')}">${icon(light?'theme':'sun')}</button><a aria-label="Notifications" href="#alerts">${icon('alerts',23)}</a><button class="lang" data-do="lang" aria-label="${fa?'English':'فارسی'}">${fa?'FA':'EN'}${icon('down',15)}</button>`
  $('aside').innerHTML=`<nav>${routes.map((_,i)=>nav(i,i>3?'desktop':'')).join('')}${button('more',icon('more')+t('More','بیشتر'),'mobile '+(routes.indexOf(page)>3?'active':''))}</nav><div class="fill desktop"></div><div class="stack desktop" style="gap:0">${extra()}</div>`
 }
 const heading=()=>page==='home'?t('Overview','نمای کلی'):titles()[routes.indexOf(page)]
@@ -711,7 +727,12 @@ async function action(a){
  if(a==='more')return dialog(nav(4)+nav(5)+extra())
  if(a==='close')return sheet.close()
  if(a==='logout'){await api('logout',{});location.reload();return}
- if(a==='theme'){light=!light;localStorage.setItem('sc-v2-theme',light?'light':'dark');frame();draw();return}
+ if(a==='theme'){
+  light=!light
+  try{localStorage.setItem('sc-v2-theme',light?'light':'dark')}catch{}
+  frame();draw()
+  return
+ }
  if(a.startsWith('choose-')){sheet.close();fa=a==='choose-fa';localStorage.setItem('sc-lang',fa?'fa':'en')}
  if(a.startsWith('range-'))hours=+a.slice(6)
  if(a==='expand'){showAll=!showAll;return render(true)}

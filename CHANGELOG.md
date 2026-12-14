@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.9
+
+Light mode now uses consistent backgrounds and readable resource colors. Dashboard, settings and sign-in share the saved theme.
+
 ## 2.0.8
 
 Notification and sign-in histories now group events by local date, preview ten entries and offer 25 per page with direct page selection.

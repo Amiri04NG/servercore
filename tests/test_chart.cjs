@@ -8,8 +8,9 @@ const {createCanvas,Path2D}=require('@napi-rs/canvas')
 const html=readFileSync(join(__dirname,'..','dashboard.html'),'utf8')
 const script=new vm.Script(html.match(/const keys=.*$/m)[0]+'\n'+html.match(/const clock=.*$/m)[0]+'\n'+
  html.slice(html.indexOf('function draw('),html.indexOf('window.onresize'))+'\ndraw()')
-const palette={'--green':'#70e8a9','--blue':'#69acff','--gold':'#ffbf48','--paper':'#ffffff','--line':'#303944','--muted':'#dddddd'}
 function render(width,hours,light,hidden,points){
+ const css=html.match(light?/:root\.light\{([^}]+)\}/:/:root\{([^}]+)\}/)[1]
+ const palette=Object.fromEntries([...css.matchAll(/(--[a-z-]+):(#[0-9a-f]{6})/g)].map(([,k,v])=>[k,v]))
  const c=createCanvas(width,246)
  c.clientWidth=width;c.clientHeight=246
  c.getBoundingClientRect=()=>({left:0})
