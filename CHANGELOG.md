@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.0.6
+
+CPU, RAM and disk shading follows each line in live and historical charts, including low readings after a spike.
+
 ## 2.0.5
 
 Terminal menu options now run from 1 to 8, with 0 to exit. Full removal requires confirmation and cleans up automatic backups and panel logs. Failed password changes no longer report success.

@@ -364,7 +364,7 @@ function liveHistory(rows){
  return {points:rows,stats}
 }
 let points=[],stats={}
-function draw(cursor){
+function draw(){
  const c=$('.chart')
  if(!c)return
  const w=c.clientWidth,h=c.clientHeight,ratio=devicePixelRatio,ctx=c.getContext('2d')
@@ -376,6 +376,7 @@ function draw(cursor){
  for(let i=0;i<=100;i+=20){
   ctx.fillText(i+'%',left-10,y(i)+4);ctx.beginPath();ctx.moveTo(x(0),y(i));ctx.lineTo(x(1),y(i));ctx.stroke()
  }
+ c.onpointermove=c.onpointerdown=null
  if(!points.length)return
  const end=points.at(-1).t,start=hours===0?end-d.window:points[0].t,span=end-start||1
  const label=n=>hours===0?clock(n):new Date(n*1000).toLocaleString('en-GB',span>86400?{month:'short',day:'numeric'}:{hour:'2-digit',minute:'2-digit'})
@@ -388,33 +389,46 @@ function draw(cursor){
   ctx.globalAlpha=1
   ctx.fillText(label(start+span*j/ticks),xx,h-7)
  }
- // Close each area independently so an outage leaves a visible gap.
+ // Each continuous run gets its own outline. Fade from the local value,
+ // so a spike cannot make the rest of the series transparent.
  const gap=hours===0?5:Math.max(150,hours*3600/100)
  const traces=[]
+ const baseline=y(0),maxDepth=(baseline-y(100))*.29
  for(const [i,k] of keys.entries()){
   if(hidden.has(i))continue
-  const ink=color(colors[i]),stroke=new Path2D(),area=new Path2D()
-  let lastX,top=y(0)
-  points.forEach((p,j)=>{
+  const ink=color(colors[i]),stroke=new Path2D(),runs=[]
+  for(const [j,p] of points.entries()){
    const px=x((p.t-start)/span),py=y(p[k])
    if(!j||p.t-points[j-1].t>gap){
-    if(j){area.lineTo(lastX,y(0));area.closePath()}
+    runs.push([])
     stroke.moveTo(px,py)
-    area.moveTo(px,y(0))
    }else stroke.lineTo(px,py)
-   area.lineTo(px,py)
-   top=Math.min(top,py)
-   lastX=px
-  })
-  area.lineTo(lastX,y(0));area.closePath()
-  const fade=ctx.createLinearGradient(0,top,0,Math.min(y(0),top+h*.42)+.01)
-  fade.addColorStop(0,ink+(light?'32':'42'))
-  fade.addColorStop(.42,ink+(light?'16':'1f'))
-  fade.addColorStop(1,ink+'00')
-  ctx.fillStyle=fade
-  ctx.fill(area)
-  traces.push({stroke,ink,k})
+   runs.at(-1).push({px,py,depth:Math.min(maxDepth,Math.max(14,baseline-py))})
+  }
+  traces.push({stroke,ink,k,runs})
  }
+ // Overlapping translucent ribbons avoid seams at segment boundaries.
+ // Paint CPU last so low readings remain visible under RAM and disk.
+ const steps=24
+ for(const {ink,runs} of [...traces].reverse()){
+  ctx.fillStyle=ink
+  for(let n=1;n<=steps;n++){
+   const area=new Path2D(),fraction=n/steps
+   for(const run of runs){
+    if(run.length<2)continue
+    area.moveTo(run[0].px,run[0].py)
+    for(let j=1;j<run.length;j++)area.lineTo(run[j].px,run[j].py)
+    for(let j=run.length-1;j>=0;j--){
+     const {px,py,depth}=run[j]
+     area.lineTo(px,Math.min(baseline,py+fraction*depth))
+    }
+    area.closePath()
+   }
+   ctx.globalAlpha=(light ? .30 : .43)*(1.55-1.1*fraction)/steps
+   ctx.fill(area)
+  }
+ }
+ ctx.globalAlpha=1
  // Paint all outlines last so overlapping fills cannot dim another series.
  ctx.lineWidth=2
  ctx.lineJoin='round'
@@ -426,7 +440,21 @@ function draw(cursor){
    ctx.beginPath();ctx.arc(x(hours===0?1:0),y(points.at(-1)[k]),3.2,0,Math.PI*2);ctx.fill()
   }
  }
- if(cursor!=null){
+ // Reuse the plotted data while moving the cursor between samples.
+ let plot
+ c.onpointermove=c.onpointerdown=e=>{
+  const cursor=e.clientX-c.getBoundingClientRect().left
+  if(!plot){
+   plot=document.createElement('canvas')
+   plot.width=c.width;plot.height=c.height
+   plot.getContext('2d').drawImage(c,0,0)
+  }else{
+   ctx.save()
+   ctx.resetTransform()
+   ctx.clearRect(0,0,c.width,c.height)
+   ctx.drawImage(plot,0,0)
+   ctx.restore()
+  }
   const n=start+(cursor-left)/(w-left-right)*span
   const p=points.reduce((a,b)=>Math.abs(a.t-n)<Math.abs(b.t-n)?a:b)
   const xx=x((p.t-start)/span)
@@ -437,7 +465,6 @@ function draw(cursor){
   }
   $('#tip').textContent=(hours===0?clock(p.t):stamp(p.t))+' · '+keys.map((k,i)=>names()[i]+' '+fmt(p[k])+'%').join(' · ')
  }
- c.onpointermove=c.onpointerdown=e=>draw(e.clientX-c.getBoundingClientRect().left)
 }
 window.onresize=()=>draw()
 let showAll=false
