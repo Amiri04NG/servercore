@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.4
+
+Inspect and zoom chart snapshots, check sustained pressure, track measured interface traffic, inspect disk and CPU details, view panel overhead and suppress unreliable disk forecasts.
+
 ## 2.2.3
 
 Redesigned overview with usage dials, one-minute peaks, direct pressure history and per-browser selection of live panels.

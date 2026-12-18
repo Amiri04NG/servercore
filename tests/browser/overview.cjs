@@ -18,7 +18,7 @@ async function main(){
    const url=new URL(route.request().url())
    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:html})
    const json=url.pathname.endsWith('/status')?status:url.pathname.endsWith('/preferences')?
-    {prefs:{cpu_limit:85,ram_limit:90,disk_limit:90}}:url.pathname.endsWith('/explore')?
+    {prefs:{cpu_limit:85,ram_limit:90,disk_limit:90}}:url.pathname.endsWith('/traffic')?{rx:2048,tx:1024,seconds:120}:url.pathname.endsWith('/explore')?
     {stats:{},points:[]}:{branch:{checked:1,available:false},release:{available:false}}
    return route.fulfill({json})
   })
@@ -43,6 +43,21 @@ async function main(){
    }
   }
   await page.setViewportSize({width:390,height:900})
+  await page.click('[data-do="examine"]')
+  await page.click('[data-zoom="4"]')
+  assert.equal(await page.inputValue('#position'),'45')
+  await page.click('[data-do="close"]')
+  await page.click('[data-do="diagnose"]')
+  await page.waitForSelector('#sheet h2')
+  await page.click('[data-do="close"]')
+  await page.click('[data-do="traffic-24"]')
+  await page.waitForSelector('.totals')
+  assert.match(await page.innerText('.totals'),/2.00 KiB/)
+  await page.click('[data-do="close"]')
+  await page.click('[data-do="pane-equipment"]')
+  await page.waitForSelector('.specs')
+  assert.match(await page.innerText('#view'),/RSS/)
+  await page.click('[data-do="pane-pulse"]')
   await page.click('[data-do="layout"]')
   await page.uncheck('[data-panel="traffic"]')
   await page.click('[data-do="save-panels"]')

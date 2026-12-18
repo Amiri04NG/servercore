@@ -101,6 +101,8 @@ class Features:
         self.proc = monitor.Processes()
         self.hardware = monitor.Hardware()
         self.deviations = monitor.Deviations()
+        self.diagnostics = monitor.Diagnostics()
+        self.last_cost=None
         self.batch = []
         self.last_trend = self.last_scan = 0
         self.trend = dict(days=None,growth=None)
@@ -130,6 +132,15 @@ class Features:
         return True
 
     def sample(self,d,total_ticks):
+        start=time.monotonic()
+        usage=time.process_time()
+        if self.last_cost and start>self.last_cost[0]:
+            d['panel_cpu']=round(100*(usage-self.last_cost[1])/(start-self.last_cost[0]),2)
+        self.last_cost=(start,usage)
+        try:
+            d['panel_rss']=int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')/monitor.G
+        except (OSError,ValueError,IndexError):
+            d['panel_rss']=None
         if self.batch and self.batch[0]['t']//60!=d['t']//60:
             if not self.flush():
                 # Keep live readings available and limit pending data to one minute.
@@ -139,6 +150,7 @@ class Features:
         except (OSError, ValueError, OverflowError):
             d["hardware"] = {}
         d["deviations"]=self.deviations.update(d)
+        d['diagnostics']=self.diagnostics.update(d,self.prefs)
         self.batch.append(d)
         if len(self.batch)>=5 or getattr(self,'last_minute',None)!=d['t']//60:
             self.flush()
@@ -158,7 +170,7 @@ class Features:
         d.update(history_error=getattr(self,'history_error',False),processes=self.processes,trend=self.trend,ssl_days=self.ssl_days,
                  country=manual or local or self.outbound_country,
                  country_source='manual' if manual else 'local' if local else 'egress',
-                 has_update=self.has_update)
+                 has_update=self.has_update,sample_ms=round((time.monotonic()-start)*1000,2))
 
     def client(self,handler):
         ip = handler.headers.get('X-Forwarded-For','').split(',')[-1].strip()
@@ -314,6 +326,9 @@ class Features:
         raise ValueError('Unknown action')
 
     def get(self,path,query):
+        if path=='traffic':
+            args=parse_qs(query)
+            return self.db.traffic(args.get('device',[''])[0],int(args.get('hours',['24'])[0]))
         if path=='explore':
             args=parse_qs(query)
             return self.db.explore(args.get('metric',['cpu'])[0],args.get('device',[''])[0],int(args.get('hours',['1'])[0]))

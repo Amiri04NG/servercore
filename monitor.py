@@ -71,6 +71,9 @@ class Store:
               metric TEXT,dev TEXT,t INTEGER,avg REAL,low REAL,high REAL,n INTEGER,
               PRIMARY KEY(metric,dev,t)) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS telemetry_time ON telemetry(t);
+            CREATE TABLE IF NOT EXISTS traffic(
+              dev TEXT,t INTEGER,rx INTEGER,tx INTEGER,seconds REAL,PRIMARY KEY(dev,t)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS traffic_time ON traffic(t);
             CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT);
             CREATE TABLE IF NOT EXISTS events(t INTEGER,kind TEXT,info TEXT);
             """)
@@ -125,9 +128,21 @@ class Store:
                 low=min(low,excluded.low),high=max(high,excluded.high),n=n+excluded.n""",
                 ((k,dev,t,sum(vals)/len(vals),min(vals),max(vals),len(vals))
                  for (k,dev),vals in extras.items()))
+            totals=collections.defaultdict(lambda:[0,0,0.0])
+            for sample in fresh:
+                for nic in (sample.get('hardware') or {}).get('net',[])[:16]:
+                    delta=nic.get('transfer')
+                    if delta:
+                        volume=totals[nic['name']]
+                        for i,value in enumerate(delta):
+                            volume[i]+=value
+            db.executemany("""INSERT INTO traffic VALUES(?,?,?,?,?)
+                ON CONFLICT(dev,t) DO UPDATE SET rx=rx+excluded.rx, tx=tx+excluded.tx,
+                seconds=seconds+excluded.seconds""",
+                ((name,t,*volume) for name,volume in totals.items()))
             db.execute('INSERT OR REPLACE INTO checkpoints VALUES(?,?)',(t,fresh[-1]['t']))
             if not last:
-                for table in ('checkpoints','telemetry','samples','events'):
+                for table in ('checkpoints','telemetry','samples','events','traffic'):
                     db.execute(f'DELETE FROM {table} WHERE t<?',(t-30*DAY,))
 
     def history(self, hours, now=None):
@@ -186,16 +201,35 @@ class Store:
         return dict(points=data,stats=stats,start=start,end=end,step=step,minutes=len(rows),
                     samples=sum(r[4] for r in rows),expected=hours*1800)
 
+    def traffic(self, device, hours, now=None):
+        if not device or len(device)>64 or hours not in (1,6,24,168,720):
+            raise ValueError('Invalid interface or interval')
+        end=int(now or time.time())//60*60
+        start=end-hours*3600+60
+        with self.db() as db:
+            row=db.execute("""SELECT sum(rx),sum(tx),sum(seconds),count(*)
+                FROM traffic WHERE dev=? AND t BETWEEN ? AND ?""",(device,start,end)).fetchone()
+        return dict(rx=row[0],tx=row[1],seconds=row[2],minutes=row[3],hours=hours)
+
     def forecast(self, free):
         with self.db() as db:
             rows = db.execute("""SELECT avg(t),avg(used) FROM samples WHERE t>=?
                     GROUP BY t/3600 ORDER BY t""",(time.time()-7*DAY,)).fetchall()
-        if len(rows)<24 or rows[-1][0]-rows[0][0]<DAY:
-            return dict(growth=None, days=None)
+        span=(rows[-1][0]-rows[0][0])/3600 if rows else 0
+        meta=dict(hours=len(rows),span=round(span,1),fit=None)
+        if len(rows)<24 or span<24:
+            return dict(growth=None, days=None,**meta)
         xs = [(r[0]-rows[0][0])/DAY for r in rows]
         mean = sum(xs)/len(xs)
         rate = sum((x-mean)*r[1] for x,r in zip(xs,rows))/sum((x-mean)**2 for x in xs)
-        return dict(growth=rate,days=free/rate if rate>0.001 else None)
+        avg=sum(r[1] for r in rows)/len(rows)
+        variance=sum((r[1]-avg)**2 for r in rows)
+        residual=sum((r[1]-avg-rate*(x-mean))**2 for x,r in zip(xs,rows))
+        fit=max(0,1-residual/variance) if variance else 0
+        # Avoid extrapolating noisy, sparse or stale observations.
+        reliable=fit>=.6 and len(rows)>=(span+1)*.6 and time.time()-rows[-1][0]<7200
+        meta.update(fit=round(fit,3),reliable=reliable)
+        return dict(growth=rate,days=free/rate if reliable and rate>0.001 else None,**meta)
 
     def event(self, kind, info):
         with self.db() as db:
@@ -411,6 +445,7 @@ class Hardware:
             if v.f_blocks:
                 disks.append(dict(path=path, fs=fs[0], free=round(v.f_bavail*v.f_frsize/G,3),
                                   total=round(v.f_blocks*v.f_frsize/G,3),
+                                  inode_pct=round(100*(1-v.f_ffree/v.f_files),1) if v.f_files else None,
                                   used=round(100*(1-v.f_bfree/v.f_blocks),1)))
                 seen.add(parts[2])
             if len(disks)>=32:
@@ -440,14 +475,31 @@ class Hardware:
             gpus.append(gpu)
         raw=self.read(self.proc/'cpuinfo')
         model=re.search(r'^(?:model name|Hardware|Processor)\s*:\s*(.+)$',raw,re.M)
+        freq=[float(v) for v in re.findall(r'^cpu MHz\s*:\s*([0-9.]+)',raw,re.M)]
+        cache=re.search(r'^cache size\s*:\s*(.+)$',raw,re.M)
         topology=set()
+        sockets=set()
+        drives=[]
+        for path in sorted((self.sysfs/'block').glob('*')):
+            if re.match(r'^(loop|ram|zram|fd|sr)\d+$',path.name):
+                continue
+            sectors=self.read(path/'size').strip()
+            rotational=self.read(path/'queue/rotational').strip()
+            drives.append(dict(name=path.name,model=self.read(path/'device/model').strip()[:96],
+                capacity=int(sectors)*512/G if sectors.isdigit() else None,
+                rotational=int(rotational) if rotational in ('0','1') else None))
+            if len(drives)>=32:
+                break
         for block in raw.strip().split('\n\n'):
             fields={k.strip():v.strip() for k,_,v in (line.partition(':') for line in block.splitlines())}
             if 'physical id' in fields and 'core id' in fields:
+                sockets.add(fields['physical id'])
                 topology.add((fields['physical id'],fields['core id']))
         return dict(mounts=disks, temperatures=temps, gpus=gpus, smart=smart_snapshot(),
                     model=model.group(1).strip()[:128] if model else None,
-                    physical=len(topology) or None,kernel=os.uname().release)
+                    physical=len(topology) or None,kernel=os.uname().release,
+                    mhz=round(sum(freq)/len(freq)) if freq else None,sockets=len(sockets) or None,arch=os.uname().machine,drives=drives,
+                    cache=cache.group(1).strip()[:64] if cache else None)
 
     def sample(self):
         now = time.monotonic()
@@ -483,7 +535,12 @@ class Hardware:
                 continue
             rx, tx = int(fields[0]), int(fields[8])
             diff = delta('net:'+name,[rx,tx])
-            net.append(dict(name=name, rx=round(diff[0]/dt) if diff else None,
+            counters=delta('packets:'+name,[int(fields[i]) for i in (1,9,2,10,3,11)])
+            net.append(dict(name=name,transfer=[*diff,dt] if diff else None,
+                            rxpps=round(counters[0]/dt,1) if counters else None,
+                            txpps=round(counters[1]/dt,1) if counters else None,
+                            new_errors=sum(counters[2:4]) if counters else None,
+                            new_drops=sum(counters[4:]) if counters else None, rx=round(diff[0]/dt) if diff else None,
                             tx=round(diff[1]/dt) if diff else None,
                             received=rx, sent=tx, drops=int(fields[3])+int(fields[11]),
                             errors=int(fields[2])+int(fields[10])))
@@ -510,14 +567,14 @@ class Hardware:
             m=re.search(r'^some avg10=([0-9.]+)',self.read(self.proc/'pressure'/resource),re.M)
             if m:
                 pressure[resource]=float(m[1])
-        freq=[float(v) for v in re.findall(r'^cpu MHz\s*:\s*([0-9.]+)',self.read(self.proc/'cpuinfo'),re.M)]
         if now>=self.next_inventory:
             self.inventory=self.inventory_sample()
             self.next_inventory=now+30
         return dict(cores=cores,wait=wait,
                     available=mem['MemAvailable']/1048576 if 'MemAvailable' in mem else None,
                     free=mem['MemFree']/1048576 if 'MemFree' in mem else None,load=[float(x) for x in self.read(self.proc/'loadavg').split()[:3]],
-                    mhz=round(sum(freq)/len(freq)) if freq else None,pressure=pressure,
+                    cached=mem.get('Cached',0)/1048576 if 'Cached' in mem else None,
+                    buffers=mem.get('Buffers',0)/1048576 if 'Buffers' in mem else None,pressure=pressure,
                     swap=mem.get('SwapTotal',0)/1048576,swap_free=mem.get('SwapFree',0)/1048576,
                     net=net[:64],devices=devices[:96],**self.inventory)
 
@@ -627,3 +684,35 @@ if __name__=='__main__':
     import sys
     if sys.argv[1:]==['--smart-snapshot']:
         collect_smart()
+
+
+class Diagnostics:
+    """Explain coincident signals. No automatic changes or external requests."""
+    def __init__(self):
+        self.rows=collections.deque(maxlen=5)
+
+    def update(self,d,prefs):
+        h=d.get('hardware') or {}
+        pressure=h.get('pressure',{})
+        wait=h.get('wait',{})
+        if self.rows and not 0<d['t']-self.rows[-1][0]<=5:
+            self.rows.clear()
+        evidence={}
+        def add(kind, value, threshold):
+            if value is not None and value>=threshold:
+                evidence[kind]=value
+        add('steal',wait.get('steal'),5)
+        add('io',pressure.get('io'),5)
+        add('memory',pressure.get('memory'),2)
+        if d['cpu']>=prefs['cpu_limit']:
+            add('cpu_wait',pressure.get('cpu'),10)
+        self.rows.append((d['t'],evidence))
+        findings=[]
+        if len(self.rows)==5:
+            for k in evidence:
+                if all(k in entry for _,entry in self.rows):
+                    findings.append(dict(metric=k,minimum=min(entry[k] for _,entry in self.rows)))
+        missing=[k for k in ('cpu','memory','io') if pressure.get(k) is None]
+        if wait.get('steal') is None:
+            missing.append('steal')
+        return dict(findings=findings,missing=missing,count=len(self.rows))
