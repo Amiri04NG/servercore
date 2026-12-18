@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.2
+
+Save your password before updating. Menu option 2 now shows only the address. Scoped TLS renewal for new installs, restart-safe minute aggregation, missing sensor handling, hardware details, threshold indicators and direct chart navigation.
+
 ## 2.2.1
 
 Explore per-device history, compare intervals, inspect peaks and export CSV. Switch dashboard views, check CPU steal, GPU and optional SMART reports, and enable sustained-change alerts.

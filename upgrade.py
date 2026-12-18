@@ -275,7 +275,7 @@ def purge(root, run, domains, webroot):
             if any(name in text for text in refs):
                 print('Keeping shared certificate', name)
             else:
-                run('certbot', 'delete', '--cert-name', name, '--non-interactive', '--quiet')
+                run(admin.CERTBOT, 'delete', '--cert-name', name, '--non-interactive', '--quiet')
     refs.extend(p.read_text(errors='replace') for p in (root/'etc/letsencrypt/renewal').glob('*.conf'))
     web_path = re.compile(re.escape('/var/www/' + webroot) + r'(?![\w.-])')
     if any(web_path.search(text) for text in refs):
@@ -290,7 +290,25 @@ def purge(root, run, domains, webroot):
             if any(line.split()[4].startswith(prefix)
                    for line in Path('/proc/self/mountinfo').read_text().splitlines()):
                 raise ValueError(f'Mount inside ACME directory: {web}')
-        shutil.rmtree(web)
+        # An unrelated file is not proof of panel ownership. Never recurse
+        # through arbitrary contents added after installation.
+        known = web/'.well-known'
+        challenge = known/'acme-challenge'
+        if not known.is_symlink() and not challenge.is_symlink() and challenge.is_dir():
+            for child in challenge.iterdir():
+                if child.is_file() and not child.is_symlink() and re.fullmatch(r'[A-Za-z0-9_-]+',child.name):
+                    child.unlink()
+            if not any(challenge.iterdir()):
+                challenge.rmdir()
+        if not known.is_symlink() and known.is_dir() and not any(known.iterdir()):
+            known.rmdir()
+        for child in web.iterdir():
+            if child.is_symlink():
+                child.unlink()
+        if any(web.iterdir()):
+            print('Preserved unrecognized contents in',web)
+        else:
+            web.rmdir()
     if (root/'usr/sbin/ufw').exists():
         remove_panel_rules(run)
     else:
@@ -350,6 +368,12 @@ def uninstall():
             domains = []
         if str(admin.WEB) not in ('/var/www/servercore-acme', '/var/www/servercore-v2-acme'):
             raise ValueError('Unknown ACME webroot')
+        if admin.legacy_timer() and not admin.independent_renewal():
+            own = {admin.certificate_name(x) for x in domains}
+            if any(p.stem not in own for p in Path('/etc/letsencrypt/renewal').glob('*.conf')):
+                print('Other certificates use this host. No independent active and enabled Certbot timer detected.')
+                if input('Confirm another renewal schedule is working by typing RENEWAL VERIFIED: ') != 'RENEWAL VERIFIED':
+                    return 2
         purge(Path('/'), run, domains, admin.WEB.name)
     print('ServerCore removed.')
     return 0

@@ -17,15 +17,16 @@ class ValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly 10"):
             admin.valid({**config, "path": "A" * 32})
 
-    def test_password_requires_ten_characters_and_mixed_classes(self):
-        self.assertTrue(admin.valid_password("Ab12Cd!@Ef"))
-        self.assertFalse(admin.valid_password("Ab12Cd!@Ef12345"))
+    def test_new_password_length_and_classes(self):
+        self.assertFalse(admin.valid_password("Ab12Cd!@Ef"))
+        self.assertTrue(admin.valid_password("Ab12Cd!@Ef12345"))
+        self.assertFalse(admin.valid_password("Aa1!"+"x"*125))
         self.assertFalse(admin.valid_password("abcdefghij"))
 
     def test_generated_credentials_have_expected_lengths(self):
         self.assertEqual(len(admin.generate_security_path()), 10)
         password = admin.generate_password()
-        self.assertEqual(len(password), 10)
+        self.assertEqual(len(password), 20)
         self.assertTrue(admin.valid_password(password))
 
 

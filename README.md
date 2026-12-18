@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.2.1` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.2.2` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 Open **Explore** for device history, P95, previous averages and CSV. **Hardware** shows pressure, mounts and supported sensors. See [monitoring notes](V2.md#monitoring-in-221) for retention, alert rules and optional SMART checks.
@@ -63,15 +63,17 @@ The installer downloads and configures the development build from the `main` bra
 
 5. **Choose an HTTPS port.** Enter an unused port between **20000 and 59999**, or press Enter to let the installer select a random available port.
 
-6. **Set your panel password.** Enter exactly 10 characters containing uppercase and lowercase letters, a number and a supported symbol. Or press Enter to generate a strong password automatically. Confirm a manually entered password when prompted.
+6. **Set your panel password.** Enter 12–128 characters containing uppercase and lowercase letters, a number and a supported symbol. Or press Enter to generate a strong password automatically. Confirm a manually entered password when prompted.
 
 7. **Enter an email address (optional).** This can be used for Let's Encrypt certificate notices. Press Enter to skip.
 
-8. **Review the firewall prompt.** The installer adds rules for TCP port 80 and your chosen panel port. If UFW is inactive, it asks whether to enable it. If you agree, it adds an SSH access rule before enabling the firewall. If you decline, UFW remains inactive; make sure your provider firewall allows the required ports.
+8. **Review the firewall prompt.** With UFW enabled, the installer adds rules for TCP port 80 and your chosen panel port. If UFW is inactive, it asks whether to enable it. If you agree, it adds an SSH access rule before enabling the firewall. If you decline, UFW remains inactive; make sure your provider firewall allows the required ports.
 
 9. **Wait for HTTPS setup and the health check.** The installer requests the TLS certificate, configures the services, starts ServerCore and checks that the panel is running.
 
 10. **Save the installation details.** At the end, the installer displays the full panel URL and your initial password. Save the password securely. Sign in with the password only; there is no username.
+
+> Before updating, save your password. The updated menu removes the legacy readable password file. Use option 3 if you forget it.
 
 ### Requirements and network access
 
@@ -104,7 +106,7 @@ sudo servercore
 | Option | Action |
 |---|---|
 | 1. Update | Back up and update an existing installation |
-| 2. Login Information | Show the panel URL and saved login password |
+| 2. Login Information | Show the panel URL and port |
 | 3. Change Password | Set a new panel password |
 | 4. SSL Manager | Renew SSL or change the panel domain |
 | 5. Change Panel Port | Change the HTTPS listening port |
@@ -151,7 +153,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.2.1**
+**ServerCore · v2.2.2**
 
 Built to make Linux server monitoring and management simpler.
 

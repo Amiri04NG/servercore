@@ -85,7 +85,7 @@ show_menu() {
         color_enabled=1
     fi
     menu_item 1 'Update' 'GitHub main · latest changes' "$color_enabled"
-    menu_item 2 'Login Information' 'panel URL and password' "$color_enabled"
+    menu_item 2 'Login Information' 'panel URL and port' "$color_enabled"
     menu_item 3 'Change Password' 'set a new password' "$color_enabled"
     menu_item 4 'SSL Manager' 'renew SSL / change domain' "$color_enabled"
     menu_item 5 'Change Panel Port' 'change listening port' "$color_enabled"
@@ -107,15 +107,13 @@ read_menu_choice() {
     fi
 }
 show_login_info() {
-    python3 - "$STATE_DIR/admin-state.json" "$STATE_DIR/login-info.json" <<'PY'
+    python3 - "$STATE_DIR/admin-state.json" <<'PY'
 import json, sys
-state_path, info_path = sys.argv[1:]
+state_path = sys.argv[1]
 try:
     with open(state_path) as f:
         state = json.load(f)
     config = state["current"]
-    with open(info_path) as f:
-        info = json.load(f)
     print("\nServerCore login information")
     print("----------------------------")
     print("URL             :", f"https://{config['domain']}:{config['port']}/{config['path']}/")
@@ -123,8 +121,7 @@ try:
     print("Port            :", config["port"])
     print("Security path   :", config["path"])
     print("Login           : password only (no username)")
-    print("Password        :", info["password"])
-    print("\nThis password is read from a root-only file (mode 0600).")
+    print("Password cannot be displayed. Use option 3 to reset it.")
 except FileNotFoundError:
     print("Login information is incomplete. Use Change Password to set a new password.")
 except Exception:
@@ -149,7 +146,7 @@ update_panel() {
 # Migrate legacy 32-character security paths on the first launch after an older
 # installer has replaced this command. This is a no-op on fresh/current installs.
 if ! /usr/bin/python3 "$APP_DIR/admin.py" migrate-cli --quiet; then
-    echo "WARNING: ServerCore access migration did not complete. Review the error above before changing panel access."
+    echo "WARNING: ServerCore migration did not complete. Check for legacy login-info.json. Review the error above before changing panel access."
 fi
 
 while true; do

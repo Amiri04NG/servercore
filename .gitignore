@@ -41,3 +41,8 @@ venv/
 *.old
 *.orig
 *.tmp
+
+*.sqlite3*
+*.db
+*.db-wal
+*.db-shm

@@ -15,11 +15,18 @@ jobs:
         with:
           python-version: "3.x"
       - name: Compile Python
-        run: python3 -m py_compile server.py admin.py
+        run: python3 -m py_compile server.py admin.py monitor.py upgrade.py features.py
       - name: Check shell syntax
-        run: bash -n install.sh servercore uninstall.sh
-      - name: Run admin unit tests
+        run: for file in install.sh servercore uninstall.sh; do bash -n "$file" || exit 1; done
+      - name: Run Python tests
         run: python3 -m unittest discover -s tests -v
       - name: Verify no private runtime files are tracked
         run: |
           ! git ls-files | grep -E '(^|/)(auth\.json|admin-state\.json|panel-info\.json|access\.env|password-v2\.json|login-info\.json|admin\.lock)$'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run dashboard tests
+        run: |
+          npm install --no-save --ignore-scripts --no-package-lock @napi-rs/canvas@0.1.100
+          node --test tests/*.cjs

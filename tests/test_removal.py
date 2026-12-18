@@ -59,7 +59,7 @@ class Removal(unittest.TestCase):
         for name in self.other:
             self.assertTrue((self.root/name).exists(), name)
         self.assertEqual([a[4] for a in self.calls if a[:2] == ('ufw','--force')], ['23456/tcp'])
-        self.assertEqual([a[3] for a in self.calls if a[0] == 'certbot'],
+        self.assertEqual([a[3] for a in self.calls if a[0] == upgrade.admin.CERTBOT],
                          [upgrade.admin.certificate_name(self.hosts[0])])
         self.assertFalse(list((self.root/'etc/systemd/system').iterdir()))
 

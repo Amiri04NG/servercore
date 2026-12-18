@@ -375,6 +375,31 @@ html.focus #view{max-width:none}
 .trace{touch-action:pan-y;cursor:crosshair}
 #readout{min-height:26px;text-align:center;color:var(--paper)}
 @media(max-width:600px){.scope .wide{width:30px;font-size:16px}}
+
+#view .hostline{padding:16px 20px;border:1px solid var(--line);border-radius:16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;background:linear-gradient(112deg,var(--card),color-mix(in srgb,var(--green) 7%,var(--card)))}
+.hostline .hostgroup{min-width:0;flex-wrap:wrap}
+.hostline .hostgroup h2{overflow-wrap:anywhere;white-space:normal}
+.machine{display:flex;grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;justify-content:space-between;gap:8px;align-items:center;color:var(--muted);font-size:13px;flex-wrap:wrap}
+.machine bdi{overflow-wrap:anywhere}
+.metric .drill{position:absolute;inset:0;z-index:2;border:0;border-radius:inherit;background:transparent;padding:0;width:100%;height:100%}
+.metric:focus-within,.metric:hover{border-color:var(--accent)}
+.metric h3:after{content:"↗";font-size:13px;color:var(--muted);margin-inline-start:auto}
+.metric .gauge{display:block;width:100%;height:4px;background:var(--line);position:relative;margin-top:12px;border-radius:6px}
+.gauge i,.gauge b{display:block;position:absolute;border-radius:6px;background:var(--accent);height:100%}
+.gauge b{background:var(--text);width:2px;height:8px;top:-2px}
+.metric.over .gauge i{background:var(--bad)}
+.metric.over strong{color:var(--bad)}
+#view .delayed,.offline .online,.offline .history-card .heading small{color:var(--gold);background:var(--warn)}
+.offline .online i,.delayed i{background:var(--gold)}
+.offline .online,.offline .history-card .heading small{display:none}
+#lost{border-inline-start:3px solid var(--gold);padding:10px 14px;background:var(--warn);color:var(--gold);border-radius:10px}
+@media(max-width:780px){
+ #view .hostline{grid-template-columns:1fr;padding:12px;gap:7px}
+ #view .hostpart{display:flex;justify-content:space-between;flex-wrap:wrap}
+ .machine{font-size:11px;padding-top:7px;gap:4px}
+ .grid .metric .gauge{margin:6px 0}
+ .grid .metric h3:after{display:none}
+}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -448,7 +473,7 @@ function toast(msg){
  toastTimer=setTimeout(()=>$('#toast').hidden=true,4500)
 }
 async function api(url,data){
- const r=await fetch('api/'+url,{cache:'no-store',...data!==undefined?{method:'POST',headers:{'Content-Type':'application/json','X-ServerCore':'1'},body:JSON.stringify(data)}:{}})
+ const r=await fetch('api/'+url,{...(data===undefined&&globalThis.AbortSignal?.timeout?{signal:AbortSignal.timeout(10000)}:{}),cache:'no-store',...data!==undefined?{method:'POST',headers:{'Content-Type':'application/json','X-ServerCore':'1'},body:JSON.stringify(data)}:{}})
  if(r.status===401){location.reload();throw Error('Login required')}
  const v=await r.json()
  if(!r.ok)throw Error(v.error||r.status)
@@ -484,14 +509,14 @@ function spark(key,color){
 }
 function metrics(){
  const sub=[d.cores+' vCPU',fmt(d.ram_used)+' / '+fmt(d.ram_total)+' GiB',fmt(d.disk_used)+' / '+fmt(d.disk_total)+' GiB']
- return `<div class="grid">${keys.map((k,i)=>`<div class="card metric" style="--accent:${colors[i]}"><h3 class="row">${icon(k)}${names()[i]}</h3><strong dir="ltr" style="text-align:${fa?'right':'left'}">${fmt(d[k])}%</strong><small dir="ltr">${sub[i]}</small>${spark(k,colors[i])}</div>`).join('')}</div>`
+ return `<div class="grid">${keys.map((k,i)=>`<div class="card metric ${d[k]>=limits[k+'_limit']?'over':''}" style="--accent:${colors[i]}"><h3 class="row">${icon(k)}${names()[i]}</h3><strong dir="ltr" style="text-align:${fa?'right':'left'}">${fmt(d[k])}%</strong><small dir="ltr">${sub[i]}</small><span class="gauge" dir="ltr"><i style="width:${d[k]}%"></i><b style="left:${limits[k+'_limit']}%"></b></span>${spark(k,colors[i])}<button class="drill" data-do="drill-${k}" aria-label="${t('Explore','تحلیل')} ${names()[i]} · ${t('Threshold','آستانه')} ${limits[k+'_limit']}%" title="${t('Explore','تحلیل')} · ${t('Threshold','آستانه')} ${limits[k+'_limit']}%"></button></div>`).join('')}</div>`
 }
 function tabs(items,current,prefix){
  return `<div class="tabs ${prefix==='range-'?'ranges':''}" dir="ltr">${items.map(([id,n])=>button(prefix+id,n,current===id?'active':'')).join('')}</div>`
 }
 function chart(){
  const legend=keys.map((k,i)=>`<button data-do="series-${i}" aria-pressed="${!hidden.has(i)}"><i style="color:${colors[i]}"></i>${names()[i]} <bdi><span class="avg">${hours===0?t('now','اکنون'):t('avg','میانگین')} </span>${hours===0?fmt(d[k])+'%':stats[k]?.[1]==null?'—':fmt(stats[k][1])+'%'}</bdi></button>`).join('')
- const live=hours===0?`<small class="green" title="${t('Last 2 minutes · every 2 seconds','۲ دقیقهٔ اخیر · هر ۲ ثانیه')}">● <bdi>${clock(d.t)} · 2s</bdi></small>`:''
+ const live=hours===0?`<small class="${d.age>=6?'delayed':'green'}" title="${t('Last 2 minutes · every 2 seconds','۲ دقیقهٔ اخیر · هر ۲ ثانیه')}">● <bdi>${clock(d.t)} · 2s</bdi></small>`:''
  return `<section class="card stack history-card"><div class="split"><div class="heading"><h2>${t('Resource History','تاریخچه مصرف')}</h2>${live}</div>${tabs([[0,t('Live','زنده')],[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],hours,'range-')}</div>
  <canvas class="chart" aria-label="CPU RAM Disk"></canvas><div class="row legend">${legend}</div>
  <small id="tip" dir="ltr" style="text-align:center">${points.length<2?t('Collecting samples…','در حال جمع‌آوری نمونه‌ها…'):''}</small></section>`
@@ -621,7 +646,8 @@ function identity(){
  const location=nation(d.country)||t('Set country','تنظیم کشور')
  const uptime=Math.floor(d.uptime/86400)+'d '+Math.floor(d.uptime/3600)%24+'h '+Math.floor(d.uptime/60)%60+'m'
  return `<div class="hostline"><div class="hostgroup">${icon('host',29)}<h2 dir="auto">${esc(d.hostname)}</h2><a href="#security" title="${title}" class="location">${location}</a></div>
- <div class="hostpart"><span class="online"><i></i>${t('Online','آنلاین')}</span><span>${t('Uptime','زمان فعالیت')} <bdi>${uptime}</bdi></span></div></div>`
+ <div class="hostpart"><span class="online ${d.age>=6?'delayed':''}"><i></i>${d.age>=6?t('Delayed','با تأخیر'):t('Online','آنلاین')} · <bdi>${clock(d.t)}</bdi></span><span>${t('Uptime','زمان فعالیت')} <bdi>${uptime}</bdi></span></div>
+ <div class="machine"><bdi>${esc(d.os||'—')}</bdi><bdi>${esc(d.hardware?.model||'—')}</bdi></div></div>`
 }
 const chosen={net:'',devices:''}, streams={net:[],devices:[]}
 function rate(n){
@@ -661,7 +687,7 @@ function hardware(full=false){
  const bars=entries.map(([key,n])=>`<div class="core"><div class="split"><small>CPU ${esc(key)}</small><bdi>${n==null?'—':fmt(n,0)+'%'}</bdi></div><div class="meter"><i style="width:${n||0}%;background:var(--${n>=90?'bad':n>=70?'gold':'green'})"></i></div></div>`).join('')
  const load=(h.load||[]).map(x=>fmt(x,2)).join('  /  ')||'—'
  const psi=['cpu','memory','io'].map(k=>h.pressure?.[k]==null?'—':fmt(h.pressure[k],2)+'%').join(' / ')
- const details=line(t('Load · 1 / 5 / 15 min','بار · ۱ / ۵ / ۱۵ دقیقه'),load)+line(t('Mean frequency','میانگین فرکانس'),h.mhz?h.mhz+' MHz':'—')+line('Swap',h.swap?size(h.swap-h.swap_free)+' / '+size(h.swap):'—')+line(t('Stall time · 10s (CPU / RAM / I/O)','زمان توقف در ۱۰ ثانیه (CPU / RAM / I/O)'),psi)
+ const details=line(t('Kernel','هستهٔ سیستم‌عامل'),esc(h.kernel||'—'))+line(t('Cores reported by OS','هسته‌های گزارش‌شده توسط سیستم‌عامل'),h.physical??'—')+line(t('Available RAM','رم در دسترس'),size(h.available))+line(t('Free RAM','رم آزاد'),size(h.free))+line(t('Load · 1 / 5 / 15 min','بار · ۱ / ۵ / ۱۵ دقیقه'),load)+line(t('Mean frequency','میانگین فرکانس'),h.mhz?h.mhz+' MHz':'—')+line('Swap',h.swap?size(h.swap-h.swap_free)+' / '+size(h.swap):'—')+line(t('Stall time · 10s (CPU / RAM / I/O)','زمان توقف در ۱۰ ثانیه (CPU / RAM / I/O)'),psi)
  const temps=(h.temperatures||[]).map(([name,label,v])=>line(esc(name+' · '+label),fmt(v)+' °C')).join('')
  const disks=(h.mounts||[]).map(m=>`<div class="volume"><div class="split"><strong dir="ltr">${esc(m.path)}</strong><small>${esc(m.fs)}</small></div><div class="meter"><i style="width:${m.used}%;background:var(--gold)"></i></div><div class="split"><small>${t('Free','آزاد')} <bdi>${size(m.free)}</bdi></small><bdi>${fmt(m.used)}%</bdi></div></div>`).join('')
  if(!full)return `<div class="duo">${transfer('net')}${transfer('devices')}</div>`
@@ -673,7 +699,7 @@ const sections=()=>[['pulse',t('Live','زنده')],['analysis',t('Explore','تح
 function insightBar(){
  const a=d.deviations||{},changes=a.items||[]
  const smart=(d.hardware?.smart||[]).filter(x=>!x.passed)
- const label=changes.length?t('Sustained change','تغییر پایدار'):a.ready?t('No unusual rise detected','افزایش غیرعادی دیده نشد'):t('Learning baseline','در حال یادگیری الگوی مصرف')
+ const label=changes.length?t('Sustained change','تغییر پایدار'):a.unknown?.length?t('Missing readings','دادهٔ ناقص')+' · '+esc(a.unknown.join(', ')):a.ready?t('No unusual rise detected','افزایش غیرعادی دیده نشد'):t('Learning baseline','در حال یادگیری الگوی مصرف')
  const notices=changes.map(x=>`<div class="split"><bdi>${esc(x.metric.toUpperCase())}</bdi><bdi dir="ltr">${fmt(x.baseline)}% → ${fmt(x.value)}%</bdi></div>`).join('')
  return `<div class="scope">${sections().map(([k,v])=>button('pane-'+k,v,k===pane?'selected':'')).join('')}<button class="wide" data-do="wide" aria-label="${t('Focus mode','حالت تمرکز')}" title="${t('Focus mode','حالت تمرکز')}">${wide?'↙':'⛶'}</button></div>
  ${smart.length?button('pane-equipment','SMART · '+t('Health check failed','خطای سلامت دیسک')+' '+smart.map(x=>esc(x.name)).join(', '),'alert'):''}
@@ -682,8 +708,8 @@ function insightBar(){
 function metricOptions(){
  const h=d.hardware||{}
  const list=[['cpu','','CPU'],['ram','','RAM'],['disk','',t('Root disk','دیسک اصلی')],['load','',t('Load · 1 min','بار یک دقیقه')],['steal','','CPU steal'],['iowait','','I/O wait'],['cpu_wait','','CPU PSI'],['memory','','RAM PSI'],['io','','I/O PSI']]
- for(const r of (h.net||[]).slice(0,4))for(const [k,n] of [['rx','↓ RX'],['tx','↑ TX']])list.push([k,r.name,r.name+' · '+n])
- for(const r of (h.devices||[]).slice(0,4))for(const [k,n] of [['read',t('Read','خواندن')],['write',t('Write','نوشتن')],['latency',t('Latency','تأخیر')],['iops','IOPS'],['busy',t('Busy','مشغول')]])list.push([k,r.name,r.name+' · '+n])
+ for(const r of (h.net||[]).slice(0,16))for(const [k,n] of [['rx','↓ RX'],['tx','↑ TX']])list.push([k,r.name,r.name+' · '+n])
+ for(const r of (h.devices||[]).slice(0,16))for(const [k,n] of [['read',t('Read','خواندن')],['write',t('Write','نوشتن')],['latency',t('Latency','تأخیر')],['iops','IOPS'],['busy',t('Busy','مشغول')]])list.push([k,r.name,r.name+' · '+n])
  return list
 }
 function formatMetric(n){
@@ -711,7 +737,7 @@ function explore(){
  <svg class="trace" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="${esc(fieldKey)}">${plot}</svg>
  <div class="split" dir="ltr"><small>${stamp(report.start)}</small><small>${stamp(report.end)}</small></div>
  <small id="readout">${t('Tap the chart for a reading','برای دیدن مقدار، نمودار را لمس کن')}</small>
- <div>${line(t('Previous interval average','میانگین بازهٔ قبل'),cmp)}${line(t('Peak minute','زمان اوج'),stamp(info.peak_time))}${line(t('Recorded minutes','دقایق ثبت‌شده'),report.minutes+' / '+period*60)}</div>
+ <div>${line(t('Previous interval average','میانگین بازهٔ قبل'),cmp)}${line(t('Peak minute','زمان اوج'),stamp(info.peak_time))}${line(t('Recorded minutes','دقایق ثبت‌شده'),report.minutes+' / '+period*60)}${line(t('Samples / expected at 2s','نمونه‌ها / ظرفیت بازه با فاصلهٔ ۲ ثانیه'),report.samples+' / '+report.expected)}</div>
  <div class="split"><small>${t('P95 uses minute averages.','صدک ۹۵ بر اساس میانگین‌های یک‌دقیقه‌ای است.')}</small>${button('csv',t('Export CSV','دانلود CSV'))}</div></section>`
 }
 function inspectTrace(e){
@@ -736,7 +762,7 @@ function cpuStrip(){
  return `<section class="card strip"><div class="split"><h2>${t('CPU cores','هسته‌های پردازنده')}</h2><small dir="ltr">Load · ${fmt(h.load?.[0],2)}　 Steal · ${val('steal')}　 I/O wait · ${val('iowait')}</small></div><div class="heat" dir="ltr">${cells.slice(0,32).map(([k,n])=>`<div style="--pct:${n||0}%;--ink:var(--${n>90?'bad':n>70?'gold':'green'})"><small>#${esc(k)}</small><b>${n==null?'—':fmt(n,0)+'%'}</b></div>`).join('')}</div>${cells.length>32?button('pane-equipment',t('All cores','همهٔ هسته‌ها')):''}</section>`
 }
 function overview(){
- const top=identity()+insightBar()
+ const top=identity()+(d.history_error?'<div role="status" class="alert">'+t('History storage interrupted. Live readings continue.','ثبت تاریخچه مختل شده است. پایش زنده ادامه دارد.')+'</div>':'')+insightBar()
  if(pane==='analysis')return top+explore()
  if(pane==='tasks')return top+processes()
  if(pane==='equipment')return top+hardware(true)+sensors()+serverDetails()
@@ -906,7 +932,7 @@ async function render(quiet=false){
  let k=location.hash.slice(1)
  if(['access-success','access','password','telegram'].includes(k)){location.replace('settings#'+k);return}
  page=routes.includes(k)?k:'home'
- if(!quiet){frame();view.innerHTML='<small>…</small>'}
+ if(!quiet){view.classList.remove('offline');frame();view.innerHTML='<small>…</small>'}
  try{
   let body=''
   if(['home','history','storage'].includes(page)){
@@ -947,11 +973,17 @@ async function render(quiet=false){
   }
   const previous=quiet?$('.chart'):null
   const focused=quiet?document.activeElement?.dataset?.do:null
+  view.classList.remove('offline')
   view.innerHTML=`<h1 class="mobile">${heading()}</h1>`+body
   if(previous&&$('.chart'))$('.chart').replaceWith(previous)
   if(focused)document.querySelector('[data-do="'+focused+'"]')?.focus({preventScroll:true})
   draw()
- }catch(e){if(id===revision)view.innerHTML=card(t('Data unavailable','داده در دسترس نیست'),esc(e.message)+button('retry',t('Retry','تلاش دوباره')))}
+ }catch(e){
+  if(id!==revision)return
+  if(quiet&&$('.hostline')){
+   view.classList.add('offline')
+   if(!$('#lost'))view.insertAdjacentHTML('afterbegin',`<div id="lost" role="status">${t('Refresh failed · showing last snapshot','به‌روزرسانی ناموفق · آخرین دادهٔ دریافتی')} ${button('retry',t('Retry','تلاش دوباره'))}</div>`)
+  }else view.innerHTML=card(t('Data unavailable','داده در دسترس نیست'),esc(e.message)+button('retry',t('Retry','تلاش دوباره')))}
  finally{if(id===revision)loading=false}
 }
 function dialog(content){
@@ -963,6 +995,7 @@ function confirmAction(action){
  dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
 }
 async function action(a){
+ if(['drill-cpu','drill-ram','drill-disk'].includes(a)){fieldKey=a.slice(6);devKey='';pane='analysis';report=null;return render(true)}
  if(a==='wide'){
   wide=!wide;document.documentElement.classList.toggle('focus',wide)
   return render(true)

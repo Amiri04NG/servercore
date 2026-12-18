@@ -3,4 +3,5 @@ Description=Renew ServerCore TLS certificates
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/certbot renew --quiet
+ExecStart=/usr/bin/python3 -B /opt/servercore/admin.py renew-current
+TimeoutStartSec=270

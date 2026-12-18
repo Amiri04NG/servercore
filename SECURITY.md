@@ -4,6 +4,6 @@ Do not publish credentials, tokens, private keys, certificates, saved passwords,
 
 Before sharing logs or configuration, remove all secrets and server-specific values. Never upload `/var/lib/servercore`, `.env` files, `login-info.json`, password hashes, certificates or private keys.
 
-The terminal menu can display the panel password. To support this, the current password is stored in `/var/lib/servercore/login-info.json` with owner `root:root` and mode `0600`. This is readable by root only; anyone with root access can retrieve it. The password hash is stored separately for login verification.
+New passwords use a salted PBKDF2 verifier. Keep the installation password in a password manager. Running the updated ServerCore menu removes the previous login-info.json once the verifier format is checked. Option 3 resets access. Check older backups separately for readable credentials.
 
 For a suspected vulnerability, contact the project maintainer privately through the GitHub profile associated with this repository.

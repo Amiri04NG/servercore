@@ -97,8 +97,8 @@ cleanup_failed_install() {
             rm -f /etc/apache2/sites-available/servercore-panel.conf /etc/apache2/sites-available/servercore-acme.conf
             if apache2ctl configtest >/dev/null 2>&1; then systemctl reload apache2 >/dev/null 2>&1 || true; fi
         fi
-        if [[ $CERT_ISSUANCE_STARTED -eq 1 && -n "$CERT_NAME" ]] && command -v certbot >/dev/null 2>&1; then
-            certbot delete --cert-name "$CERT_NAME" --non-interactive --quiet >/dev/null 2>&1 || true
+        if [[ $CERT_ISSUANCE_STARTED -eq 1 && -n "$CERT_NAME" ]] && [[ -x /snap/bin/certbot ]]; then
+            /snap/bin/certbot delete --cert-name "$CERT_NAME" --non-interactive --quiet >/dev/null 2>&1 || true
         fi
         [[ $HOOK_INSTALLED -eq 1 ]] && rm -f /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache
         systemctl daemon-reload >/dev/null 2>&1 || true
@@ -180,8 +180,7 @@ else
         snap refresh certbot --channel=latest/stable
     fi
 fi
-ln -sf /snap/bin/certbot /usr/local/bin/certbot
-CERTBOT_VERSION="$(/usr/local/bin/certbot --version 2>&1)"
+CERTBOT_VERSION="$(/snap/bin/certbot --version 2>&1)"
 python3 - "$CERTBOT_VERSION" <<'PY'
 import re, sys
 m = re.search(r"(\d+)\.(\d+)\.(\d+)", sys.argv[1])
@@ -329,7 +328,7 @@ echo "Panel port: $PANEL_PORT"
 while true; do
 PASSWORD_INPUT=""
 if (( CUSTOM )); then
-    echo 'Exactly 10 characters with A-Z, a-z, 0-9 and one of @#%_(&)!$'
+    echo '12-128 characters with A-Z, a-z, 0-9 and one of @#%_(&)!$'
     IFS= read -r -s -p "Panel password [generate]: " PASSWORD_INPUT
     printf '\n'
 fi
@@ -344,7 +343,7 @@ while True:
         secrets.choice(string.ascii_lowercase),
         secrets.choice(string.digits),
         secrets.choice(symbols),
-    ] + [secrets.choice(alphabet) for _ in range(6)]
+    ] + [secrets.choice(alphabet) for _ in range(16)]
     secrets.SystemRandom().shuffle(chars)
     print(''.join(chars))
     break
@@ -358,13 +357,13 @@ else
 import os, re, sys
 password = os.environ.get("SERVERCORE_PASSWORD_INPUT", "")
 if not (
-    re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{10}", password)
+    re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{12,128}", password)
     and re.search(r"[A-Z]", password)
     and re.search(r"[a-z]", password)
     and re.search(r"[0-9]", password)
     and re.search(r"[@#%_(&)!$]", password)
 ):
-    sys.exit("Use exactly 10 characters including uppercase, lowercase, a number and a symbol.")
+    sys.exit("Use 12-128 characters including uppercase, lowercase, a number and a symbol.")
 PY
     then continue; fi
     INITIAL_PASSWORD="$PASSWORD_INPUT"
@@ -387,9 +386,9 @@ print("servercore-" + hashlib.sha256(sys.argv[1].encode()).hexdigest()[:20])
 PY
 )"
 
-SERVERCORE_INITIAL_PASSWORD="$INITIAL_PASSWORD" python3 - "$STATE_DIR/password-v2.json" "$STATE_DIR/login-info.json" <<'PY'
+SERVERCORE_INITIAL_PASSWORD="$INITIAL_PASSWORD" python3 - "$STATE_DIR/password-v2.json" <<'PY'
 import hashlib, json, os, pwd, secrets, sys
-password_path, info_path = sys.argv[1:]
+password_path = sys.argv[1]
 password = os.environ["SERVERCORE_INITIAL_PASSWORD"]
 salt = secrets.token_bytes(16)
 iterations = 600000
@@ -411,7 +410,6 @@ def write(path, data, mode, uid, gid):
         raise
 
 write(password_path, {"salt": salt.hex(), "hash": digest.hex(), "iterations": iterations}, 0o600, account.pw_uid, account.pw_gid)
-write(info_path, {"password": password}, 0o600, 0, 0)
 PY
 
 UNITS_INSTALLED=1
@@ -427,7 +425,9 @@ install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
 HOOK_INSTALLED=1
 cat > /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache <<'HOOK'
 #!/bin/sh
-/usr/bin/systemctl reload apache2
+case "${RENEWED_LINEAGE##*/}" in
+    servercore-*) /usr/bin/systemctl reload apache2 ;;
+esac
 HOOK
 chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache
 
@@ -435,27 +435,26 @@ systemctl daemon-reload
 systemctl enable --now servercore-admin.socket
 systemctl enable --now servercore.service
 
-FIREWALL_RULES=1
-if ufw status 2>/dev/null | grep -q '^Status: active'; then
+if ufw status 2>/dev/null | grep -q '^Status: active' || [[ "$ENABLE_UFW" == y ]]; then
+    FIREWALL_RULES=1
     ufw allow 80/tcp comment 'ServerCore ACME' >/dev/null
     ufw allow "${PANEL_PORT}/tcp" comment 'ServerCore panel' >/dev/null
-else
-    ufw allow 80/tcp comment 'ServerCore ACME' >/dev/null
-    ufw allow "${PANEL_PORT}/tcp" comment 'ServerCore panel' >/dev/null
-    if [[ "$ENABLE_UFW" =~ ^[Yy]$ ]]; then
+    if [[ "$ENABLE_UFW" == y ]]; then
         SSH_PORT="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
-        [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || SSH_PORT=22
+        [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || fail "Could not verify the SSH port."
         ufw allow "${SSH_PORT}/tcp" comment 'ServerCore SSH safety' >/dev/null
         SSH_SAFETY_RULE_ADDED=1
         UFW_ENABLED_BY_INSTALLER=1
         ufw --force enable
-    else
-        echo "UFW rules were added but the firewall remains inactive. Open TCP 80 and ${PANEL_PORT} in your provider firewall if needed."
     fi
+else
+    echo "Inactive UFW unchanged. Allow TCP 80 and ${PANEL_PORT} in your provider firewall if needed."
 fi
 
 CONFIG_STARTED=1
-CERT_ISSUANCE_STARTED=1
+if [[ ! -e "/etc/letsencrypt/renewal/$CERT_NAME.conf" && ! -e "/etc/letsencrypt/live/$CERT_NAME" ]]; then
+    CERT_ISSUANCE_STARTED=1
+fi
 SERVERCORE_INITIAL_HOST="$PANEL_HOST" \
 SERVERCORE_INITIAL_PORT="$PANEL_PORT" \
 SERVERCORE_INITIAL_PATH="$PANEL_PATH" \
@@ -463,9 +462,6 @@ SERVERCORE_LE_EMAIL="$LE_EMAIL" \
     /usr/bin/python3 "$APP_DIR/admin.py" init
 
 systemctl enable --now servercore-admin-expire.timer
-if systemctl list-unit-files snap.certbot.renew.timer --no-legend 2>/dev/null | grep -q snap.certbot.renew.timer; then
-    systemctl disable --now snap.certbot.renew.timer >/dev/null 2>&1 || true
-fi
 systemctl enable --now servercore-certbot-renew.timer
 systemctl is-active --quiet servercore.service || fail "ServerCore service did not start."
 systemctl is-active --quiet servercore-admin.socket || fail "ServerCore administrator socket did not start."
@@ -505,7 +501,7 @@ print_success_box() {
 print_success_box
 echo
 echo "Terminal menu: sudo ServerCore"
-echo "Login information is stored in a root-only file (0600) so the menu can display it."
+echo "The password is displayed only once. Use menu option 3 to reset it."
 echo "IP-address certificates are short-lived (160 hours); the renewal timer checks twice daily."
 echo "If your provider has a separate firewall, allow TCP 80 and ${PANEL_PORT}."
 echo "Save the initial password securely."

@@ -52,12 +52,14 @@ G=1024**3
 def sample():
     global prev
     cpu_now=readcpu(); cpu_old=prev; prev=cpu_now
-    total=0
+    # A utilization percentage requires two valid counter readings.
     if cpu_old is None:
-        raw_cpu=0.0
-    else:
-        total=cpu_now[0]-cpu_old[0]
-        raw_cpu=100*(1-(cpu_now[1]-cpu_old[1])/total) if total>0 else 0.0
+        return
+    total=cpu_now[0]-cpu_old[0]
+    idle=cpu_now[1]-cpu_old[1]
+    if total<=0 or idle<0 or idle>total:
+        return
+    raw_cpu=100*(1-idle/total)
     raw_cpu=max(0.0,min(100.0,raw_cpu))
     # Use the same /proc/stat interval and denominator for host and process CPU.
     cpu=raw_cpu
@@ -69,17 +71,20 @@ def sample():
     except OSError:
         d.update(processes={},trend={},country='',ssl_days=None)
     with lock:
-        current.update(d); history.append({k:d[k] for k in ('t','cpu','ram','disk')})
+        current.clear(); current.update(d); history.append({k:d[k] for k in ('t','cpu','ram','disk')})
+stop_sampling=threading.Event()
+
 def sampler():
     deadline = time.monotonic()
-    while True:
+    while not stop_sampling.is_set():
         try: sample()
-        except Exception: print('Sampling failed',flush=True)
+        except Exception as exc:
+            print(json.dumps(dict(event='sample_failed',error=type(exc).__name__)),flush=True)
         deadline += SAMPLE_SECONDS
         now = time.monotonic()
         if deadline <= now:
             deadline = now + SAMPLE_SECONDS
-        time.sleep(deadline-now)
+        stop_sampling.wait(deadline-now)
 def snapshot():
     with lock:
         return dict(current)
@@ -120,7 +125,8 @@ class Handler(BaseHTTPRequestHandler):
                     d['window']=LIVE_SECONDS
                 else:
                     d['history']=list(history)
-            return self.reply(200,d) if 't' in d and time.time()-d['t']<20 else self.reply(503,{'error':'Waiting for fresh data'})
+            d['age']=max(0,time.time()-d.get('t',0))
+            return self.reply(200,d) if 't' in d and d['age']<20 else self.reply(503,{'error':'Waiting for fresh data'})
         if self.path=='/api/config':
             c=config();return self.reply(200,{'uid':c.get('uid',''),'configured':bool(c.get('token'))})
         return self.reply(404,{'error':'Not found'})
@@ -428,13 +434,13 @@ class AuthHandler(Handler):
                 return self.reply(400,{'error':'Invalid request'})
 
             if not (
-                re.fullmatch(r'[A-Za-z0-9@#%_(&)!$]{10}',new)
+                re.fullmatch(r'[A-Za-z0-9@#%_(&)!$]{12,128}',new)
                 and re.search(r'[A-Z]',new)
                 and re.search(r'[a-z]',new)
                 and re.search(r'[0-9]',new)
                 and re.search(r'[@#%_(&)!$]',new)
             ):
-                return self.reply(400,{'error':'Use exactly 10 characters including uppercase, lowercase, number and symbol.'})
+                return self.reply(400,{'error':'Use 12-128 characters including uppercase, lowercase, number and symbol.'})
 
             result,salt_snapshot,hash_snapshot=verify_password(old)
             if result=='blocked': return self.reply(429,{'error':'Try again in 5 minutes.'})
@@ -481,5 +487,21 @@ class AuthHandler(Handler):
         return super().do_POST()
 
 if __name__=='__main__':
-    threading.Thread(target=sampler,daemon=True).start();threading.Thread(target=alerts,daemon=True).start()
-    ThreadingHTTPServer(('127.0.0.1',int(os.getenv('PORT','8765'))),AuthHandler).serve_forever()
+    import signal
+    httpd=ThreadingHTTPServer(('127.0.0.1',int(os.getenv('PORT','8765'))),AuthHandler)
+    worker=threading.Thread(target=sampler,daemon=True)
+    worker.start()
+    threading.Thread(target=alerts,daemon=True).start()
+    def shutdown(signum,frame):
+        if not stop_sampling.is_set():
+            stop_sampling.set()
+            threading.Thread(target=httpd.shutdown,daemon=True).start()
+    signal.signal(signal.SIGTERM,shutdown)
+    try:
+        httpd.serve_forever()
+    finally:
+        stop_sampling.set()
+        httpd.server_close()
+        worker.join(timeout=8)
+        if not worker.is_alive():
+            v2.flush()

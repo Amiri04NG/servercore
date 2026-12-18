@@ -63,6 +63,7 @@ class Store:
         with self.db() as db:
             db.executescript("""
             PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS checkpoints(t INTEGER PRIMARY KEY,stamp REAL);
             CREATE TABLE IF NOT EXISTS samples(
               t INTEGER PRIMARY KEY,n INTEGER,cpu REAL,ram REAL,disk REAL,
               cmin REAL,cmax REAL,rmin REAL,rmax REAL,dmin REAL,dmax REAL,used REAL);
@@ -90,22 +91,44 @@ class Store:
             db.execute('INSERT OR REPLACE INTO kv VALUES(?,?)',(key,json.dumps(value)))
 
     def record(self, batch):
+        """Merge persisted minutes, accepting retries of a chronological batch."""
+        if not batch:
+            return
         t = int(batch[-1]['t'])//60*60
-        values = [[s[k] for s in batch] for k in ('cpu','ram','disk')]
-        row = [t,len(batch),*(sum(a)/len(a) for a in values),
-               *(v for a in values for v in (min(a),max(a))),batch[-1]['disk_used']]
+        if any(int(r['t'])//60*60!=t for r in batch):
+            raise ValueError('One minute per batch required')
         with self.db() as db:
-            db.execute('INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',row)
+            db.execute('BEGIN IMMEDIATE')
+            last=db.execute('SELECT stamp FROM checkpoints WHERE t=?',(t,)).fetchone()
+            fresh=[r for r in batch if not last or r['t']>last[0]]
+            if not fresh:
+                return
+            values = [[s[k] for s in fresh] for k in ('cpu','ram','disk')]
+            row = [t,len(fresh),*(sum(a)/len(a) for a in values),
+                   *(v for a in values for v in (min(a),max(a))),fresh[-1]['disk_used']]
+            db.execute("""INSERT INTO samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(t) DO UPDATE SET
+                cpu=(cpu*n+excluded.cpu*excluded.n)/(n+excluded.n),
+                ram=(ram*n+excluded.ram*excluded.n)/(n+excluded.n),
+                disk=(disk*n+excluded.disk*excluded.n)/(n+excluded.n),
+                cmin=min(cmin,excluded.cmin), cmax=max(cmax,excluded.cmax),
+                rmin=min(rmin,excluded.rmin), rmax=max(rmax,excluded.rmax),
+                dmin=min(dmin,excluded.dmin), dmax=max(dmax,excluded.dmax),
+                used=excluded.used,n=n+excluded.n""",row)
             extras=collections.defaultdict(list)
-            for sample in batch:
+            for sample in fresh:
                 for key,val in extra_metrics(sample).items():
                     extras[key].append(val)
-            db.executemany('INSERT OR REPLACE INTO telemetry VALUES(?,?,?,?,?,?,?)',
+            db.executemany("""INSERT INTO telemetry VALUES(?,?,?,?,?,?,?)
+                ON CONFLICT(metric,dev,t) DO UPDATE SET
+                avg=(avg*n+excluded.avg*excluded.n)/(n+excluded.n),
+                low=min(low,excluded.low),high=max(high,excluded.high),n=n+excluded.n""",
                 ((k,dev,t,sum(vals)/len(vals),min(vals),max(vals),len(vals))
                  for (k,dev),vals in extras.items()))
-            db.execute('DELETE FROM telemetry WHERE t<?',(t-30*DAY,))
-            db.execute('DELETE FROM samples WHERE t<?',(t-30*DAY,))
-            db.execute('DELETE FROM events WHERE t<?',(t-30*DAY,))
+            db.execute('INSERT OR REPLACE INTO checkpoints VALUES(?,?)',(t,fresh[-1]['t']))
+            if not last:
+                for table in ('checkpoints','telemetry','samples','events'):
+                    db.execute(f'DELETE FROM {table} WHERE t<?',(t-30*DAY,))
 
     def history(self, hours, now=None):
         if hours not in (1,6,24,168,720):
@@ -160,7 +183,8 @@ class Store:
                        mean=sum(r[1]*r[4] for r in rows)/sum(r[4] for r in rows),
                        p95=ordered[(95*len(rows)-1)//100],previous=previous,
                        peak_time=max(rows,key=lambda r:r[3])[0])
-        return dict(points=data,stats=stats,start=start,end=end,step=step,minutes=len(rows))
+        return dict(points=data,stats=stats,start=start,end=end,step=step,minutes=len(rows),
+                    samples=sum(r[4] for r in rows),expected=hours*1800)
 
     def forecast(self, free):
         with self.db() as db:
@@ -414,7 +438,16 @@ class Hardware:
                 if value.isdigit():
                     gpu[key]=int(value)
             gpus.append(gpu)
-        return dict(mounts=disks, temperatures=temps, gpus=gpus, smart=smart_snapshot())
+        raw=self.read(self.proc/'cpuinfo')
+        model=re.search(r'^(?:model name|Hardware|Processor)\s*:\s*(.+)$',raw,re.M)
+        topology=set()
+        for block in raw.strip().split('\n\n'):
+            fields={k.strip():v.strip() for k,_,v in (line.partition(':') for line in block.splitlines())}
+            if 'physical id' in fields and 'core id' in fields:
+                topology.add((fields['physical id'],fields['core id']))
+        return dict(mounts=disks, temperatures=temps, gpus=gpus, smart=smart_snapshot(),
+                    model=model.group(1).strip()[:128] if model else None,
+                    physical=len(topology) or None,kernel=os.uname().release)
 
     def sample(self):
         now = time.monotonic()
@@ -481,7 +514,9 @@ class Hardware:
         if now>=self.next_inventory:
             self.inventory=self.inventory_sample()
             self.next_inventory=now+30
-        return dict(cores=cores,wait=wait,load=[float(x) for x in self.read(self.proc/'loadavg').split()[:3]],
+        return dict(cores=cores,wait=wait,
+                    available=mem['MemAvailable']/1048576 if 'MemAvailable' in mem else None,
+                    free=mem['MemFree']/1048576 if 'MemFree' in mem else None,load=[float(x) for x in self.read(self.proc/'loadavg').split()[:3]],
                     mhz=round(sum(freq)/len(freq)) if freq else None,pressure=pressure,
                     swap=mem.get('SwapTotal',0)/1048576,swap_free=mem.get('SwapFree',0)/1048576,
                     net=net[:64],devices=devices[:96],**self.inventory)
@@ -491,7 +526,7 @@ def extra_metrics(sample):
     h=sample.get('hardware') or {}
     out={}
     for group,keys in [('net',('rx','tx')),('devices',('read','write','iops','latency','busy'))]:
-        for row in h.get(group,[])[:4]:
+        for row in h.get(group,[])[:16]:
             for key in keys:
                 if row.get(key) is not None:
                     out[key,row['name']]=row[key]
@@ -542,7 +577,10 @@ class Deviations:
                     mad=statistics.median(abs(x-mid) for x in xs)
                     self.baseline[key]=(mid,mid+max(20 if key=='cpu' else 8,6*mad))
         for key,(mid,limit) in self.baseline.items():
-            value=vals.get(key,0)
+            if key not in vals:
+                self.count[key]=0
+                continue
+            value=vals[key]
             if key in self.active:
                 if value<=self.active[key]['limit']-3:
                     del self.active[key]
@@ -554,7 +592,9 @@ class Deviations:
                 if self.count[key]>=6:
                     self.active[key]=dict(metric=key,value=value,baseline=mid,limit=limit,since=now)
         self.rows.append((now,vals))
-        return dict(ready=bool(self.baseline),items=[dict(x) for x in self.active.values()])
+        return dict(ready=bool(self.baseline), observed=sorted(vals),
+                    unknown=sorted(set(self.baseline)-set(vals)),
+                    items=[dict(x) for k,x in self.active.items() if k in vals])
 
 
 def collect_smart():

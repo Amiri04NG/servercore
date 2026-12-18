@@ -52,7 +52,7 @@ SITES_ENABLED = Path(os.environ.get(
 ))
 SYSTEMCTL = shutil.which("systemctl") or "/usr/bin/systemctl"
 OPENSSL = shutil.which("openssl") or "/usr/bin/openssl"
-CERTBOT = shutil.which("certbot") or "/snap/bin/certbot"
+CERTBOT = "/snap/bin/certbot" if Path("/snap/bin/certbot").is_file() else (shutil.which("certbot") or "/snap/bin/certbot")
 PUBLIC_IP_URL = os.environ.get("SERVERCORE_PUBLIC_IP_URL", "https://api.ipify.org")
 DOMAIN_RE = re.compile(
     r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
@@ -105,7 +105,7 @@ PASSWORD_SYMBOLS = "@#%_(&)!$"
 def valid_password(password):
     return (
         isinstance(password, str)
-        and re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{10}", password) is not None
+        and re.fullmatch(r"[A-Za-z0-9@#%_(&)!$]{12,128}", password) is not None
         and re.search(r"[A-Z]", password)
         and re.search(r"[a-z]", password)
         and re.search(r"[0-9]", password)
@@ -121,7 +121,7 @@ def generate_password():
         secrets.choice(PASSWORD_SYMBOLS),
     ]
     alphabet = string.ascii_letters + string.digits + PASSWORD_SYMBOLS
-    chars.extend(secrets.choice(alphabet) for _ in range(6))
+    chars.extend(secrets.choice(alphabet) for _ in range(16))
     secrets.SystemRandom().shuffle(chars)
     return "".join(chars)
 
@@ -222,9 +222,23 @@ def atomic_bytes(path, payload, mode=0o600, owner=None):
         raise
 
 
+def remove_saved_password():
+    if not LOGIN_INFO_FILE.exists():
+        return
+    if LOGIN_INFO_FILE.is_symlink() or not LOGIN_INFO_FILE.is_file():
+        raise ValueError("Unexpected legacy login file type")
+    if not PASSWORD_FILE.is_file():
+        raise RuntimeError("Cannot verify the active password file")
+    verifier = json.loads(PASSWORD_FILE.read_text())
+    if not (re.fullmatch(r"[a-fA-F0-9]{32}", verifier.get("salt", "")) and
+            re.fullmatch(r"[a-fA-F0-9]{64}", verifier.get("hash", ""))):
+        raise RuntimeError("Invalid active password verifier")
+    LOGIN_INFO_FILE.unlink(missing_ok=True)
+
+
 def set_password(password, expected_salt=None, expected_hash=None):
     if not valid_password(password):
-        raise ValueError("Use exactly 10 characters including uppercase, lowercase, a number and a symbol.")
+        raise ValueError("Use 12-128 characters including uppercase, lowercase, a number and a symbol.")
     try:
         old = json.loads(PASSWORD_FILE.read_text())
     except Exception:
@@ -236,24 +250,14 @@ def set_password(password, expected_salt=None, expected_hash=None):
     salt = os.urandom(16)
     digest = __import__("hashlib").pbkdf2_hmac("sha256", password.encode(), salt, PASSWORD_ITERATIONS)
     password_data = {"salt": salt.hex(), "hash": digest.hex(), "iterations": PASSWORD_ITERATIONS}
-    login_data = {"password": password}
-    old_password_bytes = PASSWORD_FILE.read_bytes()
-    old_login_bytes = LOGIN_INFO_FILE.read_bytes() if LOGIN_INFO_FILE.exists() else None
-    try:
-        atomic_bytes(PASSWORD_FILE, json.dumps(password_data).encode(), 0o600, (account.pw_uid, account.pw_gid))
-        atomic_bytes(LOGIN_INFO_FILE, json.dumps(login_data).encode(), 0o600, (0, 0))
-    except Exception:
-        atomic_bytes(PASSWORD_FILE, old_password_bytes, 0o600, (account.pw_uid, account.pw_gid))
-        if old_login_bytes is None:
-            LOGIN_INFO_FILE.unlink(missing_ok=True)
-        else:
-            atomic_bytes(LOGIN_INFO_FILE, old_login_bytes, 0o600, (0, 0))
-        raise
+    # No readable copy. Remove only the obsolete ServerCore file.
+    remove_saved_password()
+    atomic_bytes(PASSWORD_FILE, json.dumps(password_data).encode(), 0o600, (account.pw_uid, account.pw_gid))
     return password_data
 
 
 def set_password_cli():
-    password = getpass.getpass("New password (10 characters; Enter = generate): ")
+    password = getpass.getpass("New password (12-128 characters, upper/lower/digit and @#%_(&)!$; Enter = generate): ")
     generated = not password
     if generated:
         password = generate_password()
@@ -264,7 +268,7 @@ def set_password_cli():
     set_password(password)
     if generated:
         print("Generated password:", password)
-    print("Password updated. Login information file is root-only (0600).")
+    print("Password updated. Only the verifier is stored.")
 
 
 def change_port_cli():
@@ -429,6 +433,57 @@ def valid(config):
     if not isinstance(path, str) or not re.fullmatch(r"[A-Za-z0-9]{10}", path):
         raise ValueError("Security path must contain exactly 10 letters and numbers")
     return {"domain": domain, "port": port, "path": path}
+
+
+RENEW_UNIT = Path("/etc/systemd/system/servercore-certbot-renew.service")
+LEGACY_RENEW = """[Unit]
+Description=Renew ServerCore TLS certificates
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/certbot renew --quiet"""
+SCOPED_RENEW = """[Unit]
+Description=Renew ServerCore TLS certificates
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /opt/servercore/admin.py renew-current
+TimeoutStartSec=270
+"""
+
+
+def independent_renewal():
+    for timer in ("snap.certbot.renew.timer", "certbot.timer"):
+        if all(subprocess.run([SYSTEMCTL, check, "--quiet", timer], timeout=10).returncode == 0
+               for check in ("is-active", "is-enabled")):
+            return True
+    return False
+
+
+def legacy_timer():
+    return (not RENEW_UNIT.is_symlink() and RENEW_UNIT.is_file()
+            and RENEW_UNIT.read_text().strip()==LEGACY_RENEW)
+
+
+def migrate_renewal():
+    # Do not silently remove the host's only working renewal path.
+    if not legacy_timer():
+        return
+    if not independent_renewal():
+        print("WARNING: legacy renewal retained. Verify the host Certbot schedule before removal.", file=sys.stderr)
+        return
+    atomic_bytes(RENEW_UNIT, SCOPED_RENEW.encode(), 0o644)
+    try:
+        run(SYSTEMCTL, "daemon-reload")
+    except Exception:
+        atomic_bytes(RENEW_UNIT, (LEGACY_RENEW+"\n").encode(), 0o644)
+        run(SYSTEMCTL, "daemon-reload")
+        raise
+
+
+def renew_current():
+    config = valid(state()["current"])
+    run(CERTBOT, "renew", "--quiet", "--cert-name", certificate_name(config["domain"]), timeout=240)
 
 
 def certificate_name(identifier):
@@ -897,6 +952,8 @@ if __name__ == "__main__":
                 command = sys.argv[1]
                 if command == "init":
                     print(json.dumps(initialize()), flush=True)
+                elif command == "renew-current":
+                    renew_current()
                 elif command == "expire":
                     expire(state())
                 elif command == "rollback":
@@ -910,6 +967,8 @@ if __name__ == "__main__":
                 elif command == "ssl-manager-cli":
                     ssl_manager_cli()
                 elif command == "migrate-cli":
+                    remove_saved_password()
+                    migrate_renewal()
                     migrate_legacy_state(quiet="--quiet" in sys.argv[2:])
                 else:
                     raise ValueError("Unknown command")

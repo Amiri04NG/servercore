@@ -10,6 +10,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import struct
 import threading
 import time
@@ -115,27 +116,46 @@ class Features:
         self.outbound_country=egress_country()
         self.next_location_check=now+(86400 if self.outbound_country else 900)
 
+    def flush(self):
+        if self.batch:
+            try:
+                self.db.record(self.batch)
+            except (sqlite3.Error, OSError) as exc:
+                if not getattr(self,'history_error',False):
+                    print(json.dumps(dict(event='history_write_failed',error=type(exc).__name__)),flush=True)
+                self.history_error=True
+                return False
+            self.history_error=False
+            self.batch.clear()
+        return True
+
     def sample(self,d,total_ticks):
         if self.batch and self.batch[0]['t']//60!=d['t']//60:
-            self.db.record(self.batch)
-            self.batch = []
+            if not self.flush():
+                # Keep live readings available and limit pending data to one minute.
+                self.batch.clear()
         try:
             d["hardware"] = self.hardware.sample()
         except (OSError, ValueError, OverflowError):
             d["hardware"] = {}
         d["deviations"]=self.deviations.update(d)
         self.batch.append(d)
-        if len(self.batch)==1 or len(self.batch)%15==0:
-            self.db.record(self.batch)
+        if len(self.batch)>=5 or getattr(self,'last_minute',None)!=d['t']//60:
+            self.flush()
+            self.last_minute=d['t']//60
         self.processes = self.proc.sample(total_ticks,d['ram_total'])
         if d['t']-self.last_trend>60:
-            self.trend = self.db.forecast(d['disk_free'])
+            try:
+                self.trend = self.db.forecast(d['disk_free'])
+            except (sqlite3.Error, OSError):
+                self.trend = {}
+                self.history_error=True
             self.last_trend = d['t']
         if self.public_ip:
             d['ip'] = self.public_ip
         manual=self.prefs['country']
         local=monitor.country(d['ip']) if not manual else ''
-        d.update(processes=self.processes,trend=self.trend,ssl_days=self.ssl_days,
+        d.update(history_error=getattr(self,'history_error',False),processes=self.processes,trend=self.trend,ssl_days=self.ssl_days,
                  country=manual or local or self.outbound_country,
                  country_source='manual' if manual else 'local' if local else 'egress',
                  has_update=self.has_update)
@@ -395,12 +415,21 @@ class Features:
             active=d['deviations']['items']
             signature=sorted(x['metric'] for x in active)
             old=self.db.get('deviation_keys',[])
-            if old!=signature:
+            # Missing input is unknown, never evidence of recovery.
+            missing=set(old)-set(d['deviations'].get('observed',old))
+            signature=sorted(set(signature)|missing)
+            if old!=signature and not active and missing:
+                self.db.put('deviation_keys',signature)
+            elif old!=signature:
                 message='Sustained change · '+', '.join(
                     f"{x['metric']} {x['value']:.1f}% (median {x['baseline']:.1f}%)" for x in active)
                 if (not active and not prefs['recovery']) or emit('anomaly','alert' if active else 'recovered',
                         message if active else 'Resource usage returned to baseline'):
                     self.db.put('deviation_keys',signature)
+        self.finish_notifications(c,d,now,ready,emit)
+
+    def finish_notifications(self,c,d,now,ready,emit):
+        prefs=self.prefs
         boot = self.db.get('boot')
         if boot!=self.boot and (not boot or not prefs['reboot'] or emit('boot','notice','Server restarted')):
             self.db.put('boot',self.boot)

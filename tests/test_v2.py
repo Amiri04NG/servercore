@@ -157,7 +157,10 @@ class Integration(unittest.TestCase):
         with patch.dict(os.environ,SERVERCORE_STATE_DIR=cls.tmp.name),patch('socket.getaddrinfo',side_effect=OSError):
             spec.loader.exec_module(module)
         cls.panel=module
-        module.sample()
+        with patch.object(module, 'readcpu', side_effect=[(100,50),(200,100)]):
+            module.sample()
+            assert not module.current
+            module.sample()
         cls.http=module.ThreadingHTTPServer(('127.0.0.1',0),module.AuthHandler)
         threading.Thread(target=cls.http.serve_forever,daemon=True).start()
 
@@ -231,7 +234,7 @@ class Integration(unittest.TestCase):
 
     def test_sampling_interval(self):
         panel=self.panel
-        with patch.object(panel,'sample'),patch.object(panel.time,'monotonic',side_effect=[0,.1]),patch.object(panel.time,'sleep',side_effect=StopIteration) as sleep:
+        with patch.object(panel,'sample'),patch.object(panel.time,'monotonic',side_effect=[0,.1]),patch.object(panel.stop_sampling,'wait',side_effect=StopIteration) as sleep:
             with self.assertRaises(StopIteration):
                 panel.sampler()
             sleep.assert_called_once_with(1.9)
