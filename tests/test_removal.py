@@ -63,6 +63,23 @@ class Removal(unittest.TestCase):
                          [upgrade.admin.certificate_name(self.hosts[0])])
         self.assertFalse(list((self.root/'etc/systemd/system').iterdir()))
 
+    def test_default_webroot_with_leftovers(self):
+        web = self.root/'var/www/servercore-acme'
+        (web/'site').unlink()
+        self.file('var/www/servercore-acme/.well-known/acme-challenge/token')
+        self.file('var/www/servercore-acme-backup-123/site')
+        self.file('etc/nginx/backup.conf', 'root /var/www/servercore-acme-backup-123;')
+        (web/'link').symlink_to(web.parent/'servercore-acme-backup-123')
+        upgrade.purge(self.root, self.run_cmd, self.hosts, web.name)
+        self.assertFalse(web.exists())
+        self.assertTrue((web.parent/'servercore-acme-backup-123/site').is_file())
+        self.assertTrue((web.parent/'servercore-v2-acme').is_dir())
+
+    def test_keep_shared_webroot(self):
+        self.file('etc/letsencrypt/renewal/other.conf', 'webroot_path = /var/www/servercore-acme,')
+        upgrade.purge(self.root, self.run_cmd, self.hosts, 'servercore-acme')
+        self.assertTrue((self.root/'var/www/servercore-acme/site').is_file())
+
     def test_apache_failure_restores_links(self):
         for command in ('configtest', 'reload'):
             def fail(*args):
