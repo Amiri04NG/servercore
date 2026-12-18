@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.8
+
+Keep notification request size and JSON object checks active under optimized Python. Add cross-distribution installation tests, reproducible idle benchmarks and signed release checks.
+
 ## 2.2.7
 
 Simpler SSL and password settings, password-only sign-in for new accounts, verified retirement for existing code users, a 256 MiB SQLite history target and reduced settings traffic.

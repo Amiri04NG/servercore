@@ -138,7 +138,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or self.headers.get('X-ServerCore')!='1' or self.headers.get('Content-Type')!='application/json': return self.reply(403,{'error':'Forbidden'})
         try:
-            n=int(self.headers.get('Content-Length','0')); assert 0<n<=4096; d=json.loads(self.rfile.read(n)); assert isinstance(d,dict)
+            n=int(self.headers.get('Content-Length','0'))
+            if not 0<n<=4096:
+                return self.reply(400,{'error':'Invalid request'})
+            d=json.loads(self.rfile.read(n))
+            if not isinstance(d,dict):
+                return self.reply(400,{'error':'Invalid request'})
             if self.path=='/api/config':
                 c=config(); token=d.get('token') or c.get('token','');uid=d.get('uid','')
                 if not isinstance(token,str) or not re.fullmatch(r'[0-9]{5,16}:[A-Za-z0-9_-]{20,100}',token):raise ValueError('Invalid bot token format.')
@@ -149,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200,{'ok':True})
             return self.reply(404,{'error':'Not found'})
         except ValueError as e:return self.reply(400,{'error':str(e) if not isinstance(e,json.JSONDecodeError) else 'Invalid JSON'})
-        except (AssertionError,TypeError):return self.reply(400,{'error':'Invalid request'})
+        except (RecursionError,TypeError):return self.reply(400,{'error':'Invalid request'})
         except Exception:return self.reply(500,{'error':'Request failed'})
 
 # Authentication is checked before every protected route.

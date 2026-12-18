@@ -26,6 +26,8 @@ jobs:
         run: for file in install.sh servercore uninstall.sh; do bash -n "$file" || exit 1; done
       - name: Run Python tests
         run: python3 -m unittest discover -s tests -v
+      - name: Verify notification limits under optimized Python
+        run: python3 -O -m unittest discover -s tests -p test_v2.py -k test_notification_request_limits
       - name: Verify no private runtime files are tracked
         run: |
           ! git ls-files | grep -E '(^|/)(auth\.json|admin-state\.json|panel-info\.json|access\.env|password-v2\.json|login-info\.json|admin\.lock)$'

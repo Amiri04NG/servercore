@@ -76,3 +76,14 @@ These are idle process costs at native settings. Beszel runs as a disconnected a
 Run the continuous test against the exact release code. Review the report and heartbeat, complete the VPS checks above and confirm the GitHub workflow passed. Use an annotated SSH-signed tag matching VERSION on the verified main commit. Push the tag from the signing workstation. Use an independently verified allowed-signers file with identity `servercore` as described in [V2.md](V2.md).
 
 From the same checkout run `bash tools/release.sh soak.json /path/to/allowed_signers`. The report is local evidence and must be checked by the maintainer against the tested revision. The script checks the numbers, remote tag signature, commit and validation status. Only append `--publish` to publish the archive, SHA-256 checksum and changelog with GitHub CLI. Never upload the private key.
+
+## Idle measurements for 2.2.7
+
+[Run 50275853589](https://github.com/Amiri04NG/servercore/actions/runs/50275853589/job/155069453169) measured each process for about one minute on one Ubuntu runner. The job log includes the exact image digests. Results are one observation per image with the limitations described above.
+
+| Container | One CPU | Mean MiB | Peak MiB |
+| --- | ---: | ---: | ---: |
+| ServerCore without Apache | 0.105% | 21.97 | 22.05 |
+| Beszel disconnected agent only | 0.002% | 3.85 | 4.04 |
+| Glances web | 0.387% | 64.65 | 64.98 |
+| Netdata | 1.227% | 103.84 | 108.34 |

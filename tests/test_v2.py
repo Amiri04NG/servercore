@@ -185,6 +185,14 @@ class Integration(unittest.TestCase):
             return json.loads(body)
         return body
 
+    def test_notification_request_limits(self):
+        sid=self.call('/api/login',dict(password='test'))
+        with patch.object(self.panel,'send') as send:
+            for body in ([], {'text':'x'*4096}):
+                self.call('/api/test',body,sid,status=400)
+            send.assert_not_called()
+        self.call('/api/logout',{},sid)
+
     def test_telegram_inline_keyboard_and_sign_out(self):
         from io import BytesIO
         v=self.panel.v2
