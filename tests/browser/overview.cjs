@@ -1,7 +1,7 @@
 // Run against synthetic data only. No panel or external network needed.
 const {chromium}=require('playwright-core')
 const assert=require('node:assert/strict')
-const html=require('node:fs').readFileSync('dashboard.html','utf8')
+const html=require('node:fs').readFileSync('dashboard.html','utf8').replaceAll('__SERVERCORE_VERSION__',require('node:fs').readFileSync('VERSION','utf8').trim())
 const history=Array.from({length:60},(_,i)=>({t:3600-i*2,cpu:40+20*Math.sin(i),ram:68,disk:50})).reverse()
 const status={...history.at(-1),history,age:1,cores:4,uptime:18000,hostname:'sample-host',os:'Ubuntu 24.04 LTS',country:'DE',
  ram_total:4,ram_used:2.72,disk_total:80,disk_used:40,disk_free:40,hardware:{model:'Virtual Processor',available:1.28,

@@ -93,3 +93,16 @@ jobs:
         with:
           name: idle-results
           path: results.txt
+  installer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: ['debian:12', 'debian:13', 'ubuntu:22.04', 'ubuntu:24.04']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build --build-arg DISTRO=${{ matrix.distro }} -t sc-test tests/container
+      - run: docker run --rm --init --network none -v "$PWD:/src:ro" sc-test
