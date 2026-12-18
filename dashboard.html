@@ -502,6 +502,11 @@ html.focus #view{max-width:none}
  #selected-window td,#selected-window th{padding:6px 3px}
  #view .history-card .plot-footer small{font-size:10px}
 }
+header a[href="#alerts"]{position:relative}
+[data-unread=true] header a[href="#alerts"]:after{content:'';position:absolute;top:3px;inset-inline-end:4px;width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px var(--card)}
+.log-row[data-new]{box-shadow:inset 3px 0 var(--blue);background:color-mix(in srgb,var(--blue) 7%,var(--card));padding-inline:10px}
+[dir=rtl] .log-row[data-new]{box-shadow:inset -3px 0 var(--blue)}
+.mark-read{color:var(--blue)}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -594,6 +599,10 @@ function nav(i,mode=''){
 const githubMark='<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .9a11.1 11.1 0 0 0-3.5 21.6c.6.1.8-.2.8-.5v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.6-1.3-1.6-.7-.5.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.7 2.2 3.3 1.6.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.5-2.7 5.5-5.3 5.8.4.3.8 1 .8 2v3c0 .3.2.6.8.5A11.1 11.1 0 0 0 12 .9Z"/></svg>'
 const telegramMark='<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11.5" fill="#229ED9"/><path fill="white" d="M5.2 11.6 18 6.5c.8-.3 1.1.1 1 .8l-1.9 10.1c-.1.8-.6 1-1.2.6l-4.4-3.2c-.5-.4-.4-.7 0-1.1l4.4-4.1c.3-.3.1-.5-.2-.3l-6.1 3.9c-.4.3-.8.4-1.4.2l-3-.9c-.7-.2-.7-.6 0-.9Z"/></svg>'
 const extra=()=>`<a href="https://github.com/Amiri04NG/servercore" target="_blank" rel="noopener noreferrer" dir="ltr" class="social">${githubMark}GitHub</a><a href="https://t.me/Amiri04Bot" target="_blank" rel="noopener noreferrer" dir="ltr" class="social">${telegramMark}Telegram</a>${button('logout',icon('out')+t('Sign out','خروج'),'')}<small dir="ltr">v__SERVERCORE_VERSION__</small>`
+function signalInbox(n){
+ if(Number.isInteger(n))document.documentElement.setAttribute('data-unread',String(n>0))
+}
+let lastPrefs=0
 function frame(){
  document.documentElement.lang=fa?'fa':'en'
  document.documentElement.dir=fa?'rtl':'ltr'
@@ -884,7 +893,8 @@ function rate(n){
 function transfer(kind){
  const h=d.hardware, rows=h[kind]||[], net=kind==='net'
  const title=net?t('Network','شبکه'):t('Disk I/O','خواندن و نوشتن')
- const r=rows.find(x=>x.name===chosen[kind])||rows[0]
+ const r=chosen[kind]?rows.find(x=>x.name===chosen[kind]):rows[0]
+ if(!r&&chosen[kind])return card(title,esc(chosen[kind])+' · '+t('Unavailable','در دسترس نیست')+(rows.length?button('pick-'+kind,t('Choose device','انتخاب دستگاه')):''))
  if(!r)return card(title,t('No device detected','دستگاهی پیدا نشد'))
  const pair=net?[r.rx,r.tx]:[r.read,r.write]
  const labels=net?[t('Download','دریافت'),t('Upload','ارسال')]:[t('Read','خواندن'),t('Write','نوشتن')]
@@ -905,7 +915,7 @@ function transfer(kind){
  <div class="pair">${labels.map((v,i)=>`<div><small style="color:${ink[i]}">${i?'↑':'↓'} ${v}</small><strong dir="ltr">${rate(pair[i])}</strong></div>`).join('')}</div>
  <svg class="wave" viewBox="0 0 360 52" preserveAspectRatio="none" aria-label="${t('Live rates, up to 60 seconds','نرخ زنده، حداکثر ۶۰ ثانیه')}"><path d="M0 5H360 M0 26H360 M0 48H360" stroke="var(--line)" stroke-dasharray="3 4"/>${graph}</svg>
  <div class="facts">${details.map(([k,v])=>`<div><small>${k}</small><bdi dir="ltr">${v}</bdi></div>`).join('')}</div>
- ${net?button('traffic-24',t('Traffic & packets','حجم ترافیک و بسته‌ها'),'flow-link'):button('latency-chart',t('Latency history','تاریخچهٔ تأخیر'),'flow-link')}</section>`
+ ${rows.indexOf(r)>=16?'<small>'+t('Live only · outside the first 16 devices','فقط زنده · خارج از ۱۶ دستگاه اول')+'</small>':net?button('traffic-24',t('Traffic & packets','حجم ترافیک و بسته‌ها'),'flow-link'):button('latency-chart',t('Latency history','تاریخچهٔ تأخیر'),'flow-link')}</section>`
 }
 function hardware(full=false){
  const h=d.hardware
@@ -936,13 +946,14 @@ function metricOptions(){
  const h=d.hardware||{}
  const list=[['cpu','','CPU'],['ram','','RAM'],['disk','',t('Root disk','دیسک اصلی')],['load','',t('Load · 1 min','بار یک دقیقه')],['steal','','CPU steal'],['iowait','','I/O wait'],['cpu_wait','','CPU PSI'],['memory','','RAM PSI'],['io','','I/O PSI']]
  for(const r of (h.net||[]).slice(0,16))for(const [k,n] of [['rx','↓ RX'],['tx','↑ TX']])list.push([k,r.name,r.name+' · '+n])
- for(const r of (h.devices||[]).slice(0,16))for(const [k,n] of [['read',t('Read','خواندن')],['write',t('Write','نوشتن')],['latency',t('Latency','تأخیر')],['iops','IOPS'],['busy',t('Busy','مشغول')]])list.push([k,r.name,r.name+' · '+n])
+ for(const r of (h.devices||[]).slice(0,16))for(const [k,n] of [['read',t('Read','خواندن')],['write',t('Write','نوشتن')],['op_latency',t('Latency per operation','تأخیر هر عملیات')],['latency',t('Latency per sample','تأخیر هر نمونه')],['iops','IOPS'],['busy',t('Busy','مشغول')]])list.push([k,r.name,r.name+' · '+n])
+ if(devKey&&!list.some(([k,n])=>k===fieldKey&&n===devKey))list.push([fieldKey,devKey,devKey+' · '+fieldKey+' · '+t('Not recording','ثبت غیرفعال')])
  return list
 }
 function formatMetric(n){
  if(n==null)return '—'
  if(['rx','tx','write','read'].includes(fieldKey))return rate(n)
- return fmt(n,2)+(fieldKey==='latency'?' ms':['load','iops'].includes(fieldKey)?'':'%')
+ return fmt(n,2)+(['op_latency','latency'].includes(fieldKey)?' ms':['load','iops'].includes(fieldKey)?'':'%')
 }
 function explore(){
  const options=metricOptions(), info=report.stats, rows=report.points
@@ -958,13 +969,15 @@ function explore(){
   return `<g><title>${stamp(p[0])} · ${formatMetric(p[1])}</title><path d="${bar}" stroke="var(--blue)" opacity=".48" stroke-width="4"/>${link}<ellipse cx="${x(p)}" cy="${y(p[1])}" rx="3" ry="2" fill="var(--green)"/></g>`
  }).join('')
  const tiles=[[t('Average','میانگین'),info.mean],['P95',info.p95],[t('Peak','اوج'),info.high],[t('Minimum','کمینه'),info.low]]
+ const countLabel=n=>n==null?'—':n+' / '+report.expected+' · '+fmt(100*n/report.expected,2)+'%'
  const cmp=info.previous==null?'—':formatMetric(info.previous)
  return `<section class="card stack exploration">${head}<div class="tiles">${tiles.map(([n,v])=>`<div><small>${n}</small><strong dir="ltr">${formatMetric(v)}</strong></div>`).join('')}</div>
  <div class="split"><small class="green">${t('Mean','میانگین')} · <span style="color:var(--blue)">${t('Min–max','کمینه تا اوج')}</span></small><bdi>${formatMetric(max)}</bdi></div>
  <svg class="trace" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="${esc(fieldKey)}">${plot}</svg>
  <div class="split" dir="ltr"><small>${stamp(report.start)}</small><small>${stamp(report.end)}</small></div>
  <small id="readout">${t('Tap the chart for a reading','برای دیدن مقدار، نمودار را لمس کن')}</small>
- <div>${line(t('Previous interval average','میانگین بازهٔ قبل'),cmp)}${line(t('Peak minute','زمان اوج'),stamp(info.peak_time))}${line(t('Recorded minutes','دقایق ثبت‌شده'),report.minutes+' / '+period*60)}${line(t('Samples / expected at 2s','نمونه‌ها / ظرفیت بازه با فاصلهٔ ۲ ثانیه'),report.samples+' / '+report.expected)}</div>
+ <div>${line(t('Previous interval average','میانگین بازهٔ قبل'),cmp)}${line(t('Peak minute','زمان اوج'),stamp(info.peak_time))}${line(t('Recorded minutes','دقایق ثبت‌شده'),report.minutes+' / '+period*60)}${line(t('Samples / expected at 2s','نمونه‌ها / ظرفیت بازه با فاصلهٔ ۲ ثانیه'),countLabel(report.samples))}${line(t('Previous samples','نمونه‌های بازهٔ قبل'),countLabel(report.previous_samples))}${line(t('Minutes with fewer than 30 readings','دقیقه‌های دارای کمتر از ۳۰ نمونه'),report.partial??'—')}${report.operations==null?'':line(t('Completed operations','عملیات تکمیل‌شده'),report.operations)}</div>
+ ${fieldKey==='op_latency'?'<small>'+t('Mean weighted by completed operations. Idle intervals have no latency sample.','میانگین بر اساس تعداد عملیات است. بازهٔ بدون عملیات نمونهٔ تأخیر ندارد.')+'</small>':''}
  <div class="split"><small>${t('P95 uses minute averages.','صدک ۹۵ بر اساس میانگین‌های یک‌دقیقه‌ای است.')}</small>${button('csv',t('Export CSV','دانلود CSV'))}</div></section>`
 }
 function inspectTrace(e){
@@ -1043,7 +1056,7 @@ function eventList(data,scope){
  const go=(n,label)=>button('events-'+n,label,'btn')
  const switchView=total>10?go(current?0:1,current?t('Show less','نمایش کمتر'):t('Show all','نمایش همه')):''
  const count=total?t(num(offset+1)+'–'+num(offset+rows.length)+' of '+num(total),num(offset+1)+' تا '+num(offset+rows.length)+' از '+num(total)):''
- const header=`<div class="split"><h2>${title}</h2>${switchView}</div>`
+ const header=`<div class="split"><h2>${title}</h2>${switchView}</div>`+(scope==='alerts'&&data.unread?button('read-alerts',t('Mark all as read','علامت‌گذاری همه به‌عنوان خوانده‌شده')+' · '+num(data.unread),'btn mark-read'):'')
  if(!rows.length)return header+`<small>${t('No events yet','هنوز رویدادی ثبت نشده')}</small>`
  let previous='',body=''
  for(const r of rows){
@@ -1053,7 +1066,7 @@ function eventList(data,scope){
    previous=group
   }
   const tone=({alert:'gold',error:'bad',failed:'bad',login:'green',recovered:'green'})[r.kind]||'blue'
-  body+=`<div class="log-row"><time dir="ltr" datetime="${date.toISOString()}">${time.format(date)}</time><span style="color:var(--${tone})">${esc(types[r.kind]||r.kind)}</span><bdi dir="auto">${esc(r.info)}</bdi></div>`
+  body+=`<div class="log-row" ${scope==='alerts'&&r.seen===0?'data-new="true"':''}><time dir="ltr" datetime="${date.toISOString()}">${time.format(date)}</time><span style="color:var(--${tone})">${esc(types[r.kind]||r.kind)}</span><bdi dir="auto">${esc(r.info)}</bdi></div>`
  }
  let controls=''
  if(current&&pages>1){
@@ -1169,8 +1182,9 @@ async function render(quiet=false){
    const skipRange=page==='home'&&pane!=='pulse'
    const range=page==='storage'?v2('storage'):hours===0||skipRange?null:useCache?rangeCache.data:v2('history?hours='+hours)
    const [status,h,p]=await Promise.all([api('status?live=1'),range,
-     quiet&&limits.cpu_limit?{prefs:limits}:v2('preferences?summary=1')])
+     quiet&&limits.cpu_limit&&Date.now()-lastPrefs<30000?{prefs:limits}:v2('preferences?summary=1')])
    if(id!==revision)return
+   if(p.unread!=null){signalInbox(p.unread);lastPrefs=Date.now()}
    d=status;limits=p.prefs;series=status.history
    if(!config.branch)document.documentElement.setAttribute('data-update',String(!!d.has_update))
    if(page==='home'&&pane==='analysis'){
@@ -1198,7 +1212,7 @@ async function render(quiet=false){
   }else{
    const [prefs,data]=await Promise.all([v2(page==='security'?'preferences?summary=1':'preferences'),page==='security'?v2('security'):api('config')])
    if(id!==revision)return
-   limits=prefs.prefs;body=page==='security'?security(data):alerts(prefs,data)
+   signalInbox(prefs.unread);limits=prefs.prefs;body=page==='security'?security(data):alerts(prefs,data)
   }
   const previous=quiet?$('.chart'):null
   const keepPlot=previous&&hours>0&&previous._rows===points&&previous._selection===[...hidden].join(',')
@@ -1230,12 +1244,21 @@ function confirmAction(action){
  dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
 }
 async function action(a){
+ if(a==='read-alerts'){
+  const box=$('.log-card')
+  const result=await v2('read-alerts',{snapshot:Number(box.dataset.snapshot)})
+  if(!box.isConnected)return
+  box.querySelector('.mark-read')?.remove()
+  for(const row of box.querySelectorAll('[data-new]'))row.removeAttribute('data-new')
+  signalInbox(result.unread)
+  return
+ }
  if(a==='examine')return examineChart()
  if(a==='diagnose')return diagnosis()
  if(a.startsWith('traffic-'))return trafficReport(+a.slice(8))
  if(a.startsWith('network-')||a==='latency-chart'||a.startsWith('evidence-')){
   const net=a.startsWith('network-'),disk=a==='latency-chart'
-  fieldKey=net?a.slice(8):disk?'latency':a.slice(9)
+  fieldKey=net?a.slice(8):disk?'op_latency':a.slice(9)
   devKey=net?chosen.net:disk?chosen.devices:''
   if(sheet.open)sheet.close()
   pane='analysis';report=null

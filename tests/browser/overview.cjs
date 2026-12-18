@@ -18,7 +18,7 @@ async function main(){
    const url=new URL(route.request().url())
    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:html})
    const json=url.pathname.endsWith('/status')?status:url.pathname.endsWith('/preferences')?
-    {prefs:{cpu_limit:85,ram_limit:90,disk_limit:90}}:url.pathname.endsWith('/traffic')?{rx:2048,tx:1024,seconds:120}:url.pathname.endsWith('/explore')?
+    {prefs:{cpu_limit:85,ram_limit:90,disk_limit:90},unread:1,total:1,snapshot:1,page:0,pages:1,offset:0,events:[{t:3600,kind:'notice',info:'Sample',seen:0}]}:url.pathname.endsWith('/read-alerts')?{unread:0}:url.pathname.endsWith('/traffic')?{rx:2048,tx:1024,seconds:120}:url.pathname.endsWith('/explore')?
     {stats:{},points:[]}:{branch:{checked:1,available:false},release:{available:false}}
    return route.fulfill({json})
   })
@@ -68,6 +68,11 @@ async function main(){
   await page.click('[data-do="inspect-memory"]')
   await page.waitForSelector('#metric-select')
   assert.equal(await page.locator('#metric-select option:checked').innerText(),'RAM PSI')
+  await page.evaluate(()=>location.hash='alerts')
+  await page.waitForSelector('.log-row[data-new]')
+  await page.click('[data-do="read-alerts"]')
+  await page.waitForSelector('.mark-read',{state:'detached'})
+  assert.equal(await page.locator('.log-row[data-new]').count(),0)
   assert.deepEqual(errors,[])
  }finally{await browser.close()}
 }

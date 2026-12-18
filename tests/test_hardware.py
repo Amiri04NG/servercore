@@ -32,7 +32,7 @@ class HardwareTests(unittest.TestCase):
         self.assertEqual(d['net'][0]['rx'],100)
         self.assertEqual(d['net'][0]['tx'],50)
         self.assertEqual(d['devices'][0],dict(name='sda',queue=1,read=1024,write=1536,
-                                               iops=2,latency=3,busy=5))
+                                               iops=2,latency=3,busy=5,ops=4,elapsed=12))
         self.assertEqual(d['pressure']['memory'],1.53)
         self.write(0)
         self.assertIsNone(self.hw.sample()['net'][0]['rx'])

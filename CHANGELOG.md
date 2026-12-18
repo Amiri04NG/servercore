@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.6
+
+Operation-weighted disk latency, interval coverage, explicit live-only devices and persistent read state for notifications.
+
 ## 2.2.5
 
 Fresh installs keep app, state, automatic backups and an isolated ACME directory under /opt/ServerCore. Reinstall without deleting shared or unknown files left by older versions.

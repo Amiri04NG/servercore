@@ -314,6 +314,8 @@ class Features:
                     if Path('/run/servercore-update.status').is_file() else '')
 
     def post(self,path,data):
+        if path=='read-alerts':
+            return self.db.read_through(data.get('snapshot'))
         if path=='preferences':
             prefs = monitor.preferences(data)
             self.db.put('prefs',prefs)
@@ -336,7 +338,7 @@ class Features:
             return self.db.history(int(parse_qs(query).get('hours',['24'])[0]))
         if path=='preferences':
             if query=='summary=1':
-                return dict(prefs=self.prefs)
+                return dict(prefs=self.prefs,unread=self.db.unread())
             return dict(prefs=self.prefs,**self.db.event_page())
         if path=='events':
             args=parse_qs(query,keep_blank_values=True)

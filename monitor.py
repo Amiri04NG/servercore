@@ -71,11 +71,19 @@ class Store:
               metric TEXT,dev TEXT,t INTEGER,avg REAL,low REAL,high REAL,n INTEGER,
               PRIMARY KEY(metric,dev,t)) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS telemetry_time ON telemetry(t);
+            CREATE TABLE IF NOT EXISTS disk_latency(
+              dev TEXT,t INTEGER,elapsed INTEGER,ops INTEGER,low REAL,high REAL,n INTEGER,
+              PRIMARY KEY(dev,t)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS disk_latency_time ON disk_latency(t);
             CREATE TABLE IF NOT EXISTS traffic(
               dev TEXT,t INTEGER,rx INTEGER,tx INTEGER,seconds REAL,PRIMARY KEY(dev,t)) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS traffic_time ON traffic(t);
             CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT);
             CREATE TABLE IF NOT EXISTS events(t INTEGER,kind TEXT,info TEXT);
+            CREATE TABLE IF NOT EXISTS read_events(id INTEGER PRIMARY KEY);
+            CREATE TRIGGER IF NOT EXISTS forget_read AFTER DELETE ON events BEGIN
+              DELETE FROM read_events WHERE id=old.rowid;
+            END;
             """)
 
     @contextlib.contextmanager
@@ -128,6 +136,18 @@ class Store:
                 low=min(low,excluded.low),high=max(high,excluded.high),n=n+excluded.n""",
                 ((k,dev,t,sum(vals)/len(vals),min(vals),max(vals),len(vals))
                  for (k,dev),vals in extras.items()))
+            latency=collections.defaultdict(list)
+            for sample in fresh:
+                for drive in (sample.get('hardware') or {}).get('devices',[])[:16]:
+                    if drive.get('ops',0)>0 and drive.get('elapsed') is not None:
+                        latency[drive['name']].append((drive['elapsed'],drive['ops']))
+            for dev,items in latency.items():
+                values=[ms/ops for ms,ops in items]
+                db.execute("""INSERT INTO disk_latency VALUES(?,?,?,?,?,?,?)
+                    ON CONFLICT(dev,t) DO UPDATE SET elapsed=elapsed+excluded.elapsed,
+                    ops=ops+excluded.ops, low=min(low,excluded.low),high=max(high,excluded.high),
+                    n=n+excluded.n""",(dev,t,sum(ms for ms,_ in items),sum(n for _,n in items),
+                                       min(values),max(values),len(items)))
             totals=collections.defaultdict(lambda:[0,0,0.0])
             for sample in fresh:
                 for nic in (sample.get('hardware') or {}).get('net',[])[:16]:
@@ -142,7 +162,7 @@ class Store:
                 ((name,t,*volume) for name,volume in totals.items()))
             db.execute('INSERT OR REPLACE INTO checkpoints VALUES(?,?)',(t,fresh[-1]['t']))
             if not last:
-                for table in ('checkpoints','telemetry','samples','events','traffic'):
+                for table in ('checkpoints','telemetry','samples','events','traffic','disk_latency'):
                     db.execute(f'DELETE FROM {table} WHERE t<?',(t-30*DAY,))
 
     def history(self, hours, now=None):
@@ -169,21 +189,24 @@ class Store:
         start = end-hours*3600+60
         step = max(60,hours*3600//180)
         if metric in ('cpu','ram','disk'):
-            sql = f'SELECT t,{metric} AS v,{metric[0]}min,{metric[0]}max,n FROM samples WHERE t BETWEEN ? AND ?'
+            sql = f'SELECT t,{metric} AS v,{metric[0]}min,{metric[0]}max,n,n AS samples FROM samples WHERE t BETWEEN ? AND ?'
             params = ()
+        elif metric=='op_latency':
+            sql='SELECT t,elapsed*1.0/ops AS v,low,high,ops AS n,n AS samples FROM disk_latency WHERE dev=? AND t BETWEEN ? AND ?'
+            params=(device,)
         elif metric in ('rx','tx','read','write','iops','latency','busy','load','memory','io','cpu_wait','steal','iowait'):
-            sql = 'SELECT t,avg AS v,low,high,n FROM telemetry WHERE metric=? AND dev=? AND t BETWEEN ? AND ?'
+            sql = 'SELECT t,avg AS v,low,high,n,n AS samples FROM telemetry WHERE metric=? AND dev=? AND t BETWEEN ? AND ?'
             params = (metric,device)
         else:
             raise ValueError('Unknown metric')
         with self.db() as db:
             rows = db.execute(sql+' ORDER BY t',(*params,start,end)).fetchall()
-            previous = None
+            previous = previous_samples = None
             if hours<720:
-                previous = db.execute('SELECT sum(v*n)/sum(n) FROM ('+sql+')',
-                                      (*params,start-hours*3600,start-60)).fetchone()[0]
+                previous,previous_samples = db.execute('SELECT sum(v*n)/sum(n),coalesce(sum(samples),0) FROM ('+sql+')',
+                                      (*params,start-hours*3600,start-60)).fetchone()
         groups = {}
-        for ts,v,lo,hi,n in rows:
+        for ts,v,lo,hi,n,_ in rows:
             bucket = start+(ts-start)//step*step
             g=groups.setdefault(bucket,[0,0,lo,hi])
             g[0]+=v*n
@@ -199,7 +222,9 @@ class Store:
                        p95=ordered[(95*len(rows)-1)//100],previous=previous,
                        peak_time=max(rows,key=lambda r:r[3])[0])
         return dict(points=data,stats=stats,start=start,end=end,step=step,minutes=len(rows),
-                    samples=sum(r[4] for r in rows),expected=hours*1800)
+                    samples=sum(r[5] for r in rows),expected=hours*1800,
+                    previous_samples=previous_samples,partial=sum(r[5]<30 for r in rows),
+                    operations=sum(r[4] for r in rows) if metric=='op_latency' else None)
 
     def traffic(self, device, hours, now=None):
         if not device or len(device)>64 or hours not in (1,6,24,168,720):
@@ -236,6 +261,19 @@ class Store:
             db.execute('INSERT INTO events VALUES(?,?,?)',(int(time.time()),kind,info))
             db.execute('DELETE FROM events WHERE rowid <= (SELECT max(rowid) FROM events)-2000')
 
+    def unread(self):
+        with self.db() as db:
+            return db.execute("""SELECT count(*) FROM events WHERE kind NOT IN ('login','logout','failed')
+                                AND rowid NOT IN (SELECT id FROM read_events)""").fetchone()[0]
+
+    def read_through(self,boundary):
+        if type(boundary) is not int or not 0<=boundary<2**63:
+            raise ValueError('Invalid notification snapshot')
+        with self.db() as db:
+            db.execute("""INSERT OR IGNORE INTO read_events SELECT rowid FROM events
+                          WHERE rowid<=? AND kind NOT IN ('login','logout','failed')""",(boundary,))
+        return dict(unread=self.unread())
+
     def event_page(self, security=False, page=0, snapshot=None):
         # Page zero is the compact view. Pin expanded pages to the same
         # insertion boundary so newly arriving events don't repeat older rows.
@@ -250,11 +288,13 @@ class Store:
             pages = max(1,(count+24)//25)
             page = min(page,pages) if count>10 else 0
             offset = max(0,page-1)*size
-            rows = db.execute('SELECT t,kind,info FROM events WHERE '+where+
+            unread=0 if security else db.execute('SELECT count(*) FROM events WHERE '+where+
+                      ' AND rowid NOT IN (SELECT id FROM read_events)',(boundary,)).fetchone()[0]
+            rows = db.execute('SELECT t,kind,info,rowid AS id,rowid IN (SELECT id FROM read_events) AS seen FROM events WHERE '+where+
                               ' ORDER BY t DESC,rowid DESC LIMIT ? OFFSET ?',
                               (boundary,size,offset))
             return dict(events=list(map(dict,rows)),total=count,page=page,pages=pages,
-                        snapshot=boundary,offset=offset)
+                        snapshot=boundary,offset=offset,unread=unread)
 
     def events(self, security=False):
         return self.event_page(security)['events']
@@ -555,7 +595,7 @@ class Hardware:
             if diff:
                 reads,rs,rt,writes,ws,wt,busy=diff
                 ops=reads+writes
-                item.update(read=round(rs*512/dt),write=round(ws*512/dt),
+                item.update(ops=ops,elapsed=rt+wt,read=round(rs*512/dt),write=round(ws*512/dt),
                             iops=round(ops/dt,1), latency=round((rt+wt)/ops,2) if ops else None,
                             busy=min(100,round(busy/(10*dt),1)))
             devices.append(item)
