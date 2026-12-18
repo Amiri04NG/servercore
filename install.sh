@@ -24,6 +24,36 @@ SSH_SAFETY_RULE_ADDED=0
 fail() { echo "ERROR: $*" >&2; exit 1; }
 log() { printf '\n\033[1;36m[ServerCore]\033[0m %s\n' "$*"; }
 
+STAGE_FILE=""
+STAGE_ACTIVE=0
+begin_stage() {
+    printf '  ↓  [%s/3] %s ... ' "$1" "$2"
+    exec 3>&1 4>&2
+    STAGE_ACTIVE=1
+    exec >"$STAGE_FILE" 2>&1
+}
+finish_stage() {
+    exec 1>&3 2>&4 3>&- 4>&-
+    STAGE_ACTIVE=0
+    if [[ $1 == 0 ]]; then
+        printf '✓\n'
+    else
+        printf 'FAILED\n' >&2
+        tail -n 20 "$STAGE_FILE" >&2
+    fi
+}
+ask_yes() {
+    local answer
+    while true; do
+        read -r -p "$1 [y/N]: " answer || fail "Input closed."
+        case "${answer,,}" in
+            y|yes) return 0 ;;
+            n|no|'') return 1 ;;
+            *) echo "Enter y or n." ;;
+        esac
+    done
+}
+
 remove_tagged_ufw_rules() {
     command -v ufw >/dev/null 2>&1 || return 0
     ufw --force delete allow 80/tcp comment 'ServerCore ACME' >/dev/null 2>&1 || true
@@ -48,8 +78,10 @@ remove_tagged_ufw_rules() {
 
 cleanup_failed_install() {
     local rc=$?
+    if (( STAGE_ACTIVE )); then finish_stage "$rc"; fi
+    if [[ -n "$STAGE_FILE" ]]; then rm -f -- "$STAGE_FILE"; fi
     if [[ $rc -ne 0 ]]; then
-        echo "\nInstallation failed. Removing only the partial ServerCore installation..." >&2
+        echo "Installation failed. Removing only the partial ServerCore installation..." >&2
         if [[ $UNITS_INSTALLED -eq 1 ]]; then
             for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
                 systemctl disable --now "$unit" >/dev/null 2>&1 || true
@@ -111,20 +143,42 @@ done
 [[ ! -e /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache ]] || fail "A ServerCore Certbot renewal hook already exists. Inspect the previous installation first."
 ! id servercore >/dev/null 2>&1 || fail "The servercore system account already exists. Inspect the previous installation before continuing."
 
-log "Checking system and installing prerequisites"
+[[ -t 0 ]] || fail "Run interactively with bash <(curl -fsSL https://raw.githubusercontent.com/Amiri04NG/servercore/main/install.sh)"
+STAGE_FILE="$(mktemp /tmp/servercore-install.XXXXXXXX)"
+log "ServerCore  |  $PRETTY_NAME"
+begin_stage 1 "System packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y openssh-client apache2 snapd python3 python3-venv curl git openssl iproute2 ufw ca-certificates
+missing=()
+for pkg in openssh-client apache2 snapd python3 python3-venv curl git openssl iproute2 ufw ca-certificates geoip-bin geoip-database; do
+    if [[ "$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null || true)" != installed ]]; then
+        missing+=("$pkg")
+    fi
+done
+if (( ${#missing[@]} )); then
+    apt-get update
+    required=()
+    for pkg in "${missing[@]}"; do
+        if [[ $pkg == geoip-* ]]; then continue; fi
+        required+=("$pkg")
+    done
+    if (( ${#required[@]} )); then apt-get install -y "${required[@]}"; fi
+    if [[ " ${missing[*]} " == *" geoip-"* ]]; then
+        apt-get install -y geoip-bin geoip-database || echo "Optional country lookup unavailable" >&4
+    fi
+fi
 command -v python3 >/dev/null || fail "Python 3 installation failed."
 command -v apache2ctl >/dev/null || fail "Apache installation failed."
 
-log "Installing Certbot (Snap)"
-systemctl enable --now snapd.socket >/dev/null 2>&1 || true
-snap install core >/dev/null 2>&1 || snap refresh core >/dev/null 2>&1
-if snap list certbot >/dev/null 2>&1; then
-    snap refresh certbot --channel=latest/stable
-else
+finish_stage 0
+begin_stage 2 "Certbot / HTTPS"
+systemctl enable --now snapd.socket
+if ! snap list certbot >/dev/null 2>&1; then
     snap install certbot --classic
+else
+    current="$(/snap/bin/certbot --version 2>/dev/null || true)"
+    if ! dpkg --compare-versions "${current##* }" ge 5.4.0; then
+        snap refresh certbot --channel=latest/stable
+    fi
 fi
 ln -sf /snap/bin/certbot /usr/local/bin/certbot
 CERTBOT_VERSION="$(/usr/local/bin/certbot --version 2>&1)"
@@ -136,11 +190,9 @@ if version < (5, 4, 0):
     sys.exit("Certbot 5.4.0+ is required for Let's Encrypt IP-address certificates via webroot.")
 PY
 
-log "Preparing ServerCore source"
+finish_stage 0
+begin_stage 3 "ServerCore"
 CREATED_APP=1
-if apt-cache show geoip-bin geoip-database >/dev/null 2>&1; then
-    apt-get install -y geoip-bin geoip-database || echo "Optional country lookup unavailable"
-fi
 if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR/systemd/servercore.service" ]]; then
     echo "Using the local source package for this installation/test."
     install -d -m 0755 "$APP_DIR"
@@ -162,7 +214,7 @@ if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR
     fi
 else
     echo "No local source package detected; cloning the published GitHub source."
-    git clone --depth 1 --branch main "$REPO_URL" "$APP_DIR"
+    git clone --quiet --depth 1 --branch main "$REPO_URL" "$APP_DIR"
 fi
 [[ -f "$APP_DIR/dashboard.html" && -f "$APP_DIR/features.py" && -f "$APP_DIR/monitor.py" && -f "$APP_DIR/upgrade.py" && -f "$APP_DIR/server.py" && -f "$APP_DIR/admin.py" && -f "$APP_DIR/uninstall.sh" && -f "$APP_DIR/VERSION" && -f "$APP_DIR/systemd/servercore.service" ]] || fail "The selected source does not contain a complete ServerCore release."
 
@@ -182,10 +234,15 @@ systemctl enable --now apache2
 log "Detecting the public IPv4 address"
 PUBLIC_IPV4="$(curl -4fsS --max-time 10 https://api.ipify.org | tr -d '[:space:]')" || fail "Could not detect the public IPv4 address. Check outbound internet access."
 
-log "Choosing the panel address"
-read -r -p "Domain name or public IPv4 (leave blank to use $PUBLIC_IPV4): " PANEL_HOST
+finish_stage 0
+rm -f -- "$STAGE_FILE"
+STAGE_FILE=""
+log "Panel setup"
+echo "Press Enter for defaults. SSL and a private URL are automatic."
+while true; do
+read -r -p "Domain or server IP [$PUBLIC_IPV4]: " PANEL_HOST
 PANEL_HOST="$(printf '%s' "${PANEL_HOST:-$PUBLIC_IPV4}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
-python3 - "$PANEL_HOST" "$PUBLIC_IPV4" <<'PY'
+if python3 - "$PANEL_HOST" "$PUBLIC_IPV4" <<'PY'
 import ipaddress, re, socket, sys
 host, public_ip = sys.argv[1:]
 try:
@@ -207,9 +264,18 @@ except ValueError as exc:
         sys.exit("DNS for this domain must resolve only to " + public_ip + ". Correct the A record and remove conflicting AAAA records or proxying.")
 PY
 
-log "Choosing the HTTPS port"
+then break; fi
+done
+
+CUSTOM=0
+if ask_yes "Customize port, password or SSL email? (default: random port and password)"; then
+    CUSTOM=1
+fi
 while true; do
-    read -r -p "HTTPS port 20000-59999 (blank for a secure random free port): " PORT_INPUT
+    PORT_INPUT=""
+    if (( CUSTOM )); then
+        read -r -p "HTTPS port 20000-59999 [random]: " PORT_INPUT
+    fi
     if [[ -z "$PORT_INPUT" ]]; then
         PANEL_PORT="$(python3 - <<'PY'
 import secrets, socket, sys
@@ -233,6 +299,7 @@ PY
     if python3 - "$PANEL_PORT" <<'PY'
 import socket, sys
 try:
+    if not (len(sys.argv[1]) == 5 and sys.argv[1].isascii() and sys.argv[1].isdigit()): sys.exit(1)
     port = int(sys.argv[1])
 except ValueError:
     sys.exit(1)
@@ -258,8 +325,14 @@ alphabet = string.ascii_letters + string.digits
 print(''.join(secrets.choice(alphabet) for _ in range(10)))
 PY
 )"
-read -r -s -p "Panel password (10 characters incl. upper/lower/number/symbol; Enter = generate): " PASSWORD_INPUT
-printf '\n'
+echo "Panel port: $PANEL_PORT"
+while true; do
+PASSWORD_INPUT=""
+if (( CUSTOM )); then
+    echo 'Exactly 10 characters with A-Z, a-z, 0-9 and one of @#%_(&)!$'
+    IFS= read -r -s -p "Panel password [generate]: " PASSWORD_INPUT
+    printf '\n'
+fi
 if [[ -z "$PASSWORD_INPUT" ]]; then
     INITIAL_PASSWORD="$(python3 - <<'PY'
 import secrets, string
@@ -278,10 +351,10 @@ while True:
 PY
 )"
 else
-    read -r -s -p "Repeat panel password: " PASSWORD_CONFIRM
+    IFS= read -r -s -p "Repeat panel password: " PASSWORD_CONFIRM
     printf '\n'
-    [[ "$PASSWORD_INPUT" == "$PASSWORD_CONFIRM" ]] || fail "Passwords do not match."
-    SERVERCORE_PASSWORD_INPUT="$PASSWORD_INPUT" python3 - <<'PY'
+    [[ "$PASSWORD_INPUT" == "$PASSWORD_CONFIRM" ]] || { echo "Passwords do not match."; continue; }
+    if ! SERVERCORE_PASSWORD_INPUT="$PASSWORD_INPUT" python3 - <<'PY'
 import os, re, sys
 password = os.environ.get("SERVERCORE_PASSWORD_INPUT", "")
 if not (
@@ -293,17 +366,27 @@ if not (
 ):
     sys.exit("Use exactly 10 characters including uppercase, lowercase, a number and a symbol.")
 PY
+    then continue; fi
     INITIAL_PASSWORD="$PASSWORD_INPUT"
 fi
+break
+done
 unset PASSWORD_INPUT PASSWORD_CONFIRM 2>/dev/null || true
-read -r -p "Email for Let's Encrypt notices (optional): " LE_EMAIL
+LE_EMAIL=""
+if (( CUSTOM )); then
+    read -r -p "Let's Encrypt email [skip]: " LE_EMAIL
+fi
+ENABLE_UFW=n
+if ! ufw status | grep -q '^Status: active'; then
+    if ask_yes "Enable UFW? Other services may be blocked"; then ENABLE_UFW=y; fi
+fi
+log "Starting services and verifying HTTPS"
 CERT_NAME="$(python3 - "$PANEL_HOST" <<'PY'
 import hashlib, sys
 print("servercore-" + hashlib.sha256(sys.argv[1].encode()).hexdigest()[:20])
 PY
 )"
 
-log "Creating password hash and root-only login information"
 SERVERCORE_INITIAL_PASSWORD="$INITIAL_PASSWORD" python3 - "$STATE_DIR/password-v2.json" "$STATE_DIR/login-info.json" <<'PY'
 import hashlib, json, os, pwd, secrets, sys
 password_path, info_path = sys.argv[1:]
@@ -331,7 +414,6 @@ write(password_path, {"salt": salt.hex(), "hash": digest.hex(), "iterations": it
 write(info_path, {"password": password}, 0o600, 0, 0)
 PY
 
-log "Installing ServerCore systemd units and terminal commands"
 UNITS_INSTALLED=1
 COMMANDS_INSTALLED=1
 for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
@@ -353,7 +435,6 @@ systemctl daemon-reload
 systemctl enable --now servercore-admin.socket
 systemctl enable --now servercore.service
 
-log "Configuring firewall rules"
 FIREWALL_RULES=1
 if ufw status 2>/dev/null | grep -q '^Status: active'; then
     ufw allow 80/tcp comment 'ServerCore ACME' >/dev/null
@@ -361,7 +442,6 @@ if ufw status 2>/dev/null | grep -q '^Status: active'; then
 else
     ufw allow 80/tcp comment 'ServerCore ACME' >/dev/null
     ufw allow "${PANEL_PORT}/tcp" comment 'ServerCore panel' >/dev/null
-    read -r -p "UFW is inactive. Enable it now? SSH access will be allowed first [y/N]: " ENABLE_UFW
     if [[ "$ENABLE_UFW" =~ ^[Yy]$ ]]; then
         SSH_PORT="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2; exit}')"
         [[ "$SSH_PORT" =~ ^[0-9]+$ ]] || SSH_PORT=22
@@ -374,7 +454,6 @@ else
     fi
 fi
 
-log "Requesting SSL and running the HTTPS health check"
 CONFIG_STARTED=1
 CERT_ISSUANCE_STARTED=1
 SERVERCORE_INITIAL_HOST="$PANEL_HOST" \
@@ -423,7 +502,6 @@ print_success_box() {
     printf '\033[1;34m┗%s┛\033[0m\n' "$border"
 }
 
-log "Installation completed successfully"
 print_success_box
 echo
 echo "Terminal menu: sudo ServerCore"
