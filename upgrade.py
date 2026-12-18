@@ -277,18 +277,20 @@ def purge(root, run, domains, webroot):
             else:
                 run('certbot', 'delete', '--cert-name', name, '--non-interactive', '--quiet')
     refs.extend(p.read_text(errors='replace') for p in (root/'etc/letsencrypt/renewal').glob('*.conf'))
-    if any('/var/www/'+webroot in text for text in refs):
+    web_path = re.compile(re.escape('/var/www/' + webroot) + r'(?![\w.-])')
+    if any(web_path.search(text) for text in refs):
         print('Keeping shared ACME directory', web)
     elif web.exists():
-        # The installer only creates the empty challenge directory hierarchy.
-        if (web/'.well-known').is_symlink():
-            raise ValueError('Unexpected ACME directory link')
-        for directory in (web/'.well-known/acme-challenge', web/'.well-known', web):
-            if directory.is_symlink() or (directory.exists() and any(directory.iterdir())):
-                print('Keeping non-empty or shared ACME directory', web)
-                break
-            if directory.exists():
-                directory.rmdir()
+        # Certbot can leave files after an interrupted HTTP-01 challenge.
+        # Only remove the configured, dedicated webroot. Never follow links.
+        if web.is_symlink() or web.is_mount() or not web.is_dir():
+            raise ValueError(f'Unexpected ACME directory: {web}')
+        if root == Path('/'):
+            prefix = str(web) + '/'
+            if any(line.split()[4].startswith(prefix)
+                   for line in Path('/proc/self/mountinfo').read_text().splitlines()):
+                raise ValueError(f'Mount inside ACME directory: {web}')
+        shutil.rmtree(web)
     if (root/'usr/sbin/ufw').exists():
         remove_panel_rules(run)
     else:
@@ -329,7 +331,8 @@ def uninstall():
     if os.geteuid() != 0:
         sys.exit('Run as root.')
     print('Permanently remove ServerCore, credentials, history, automatic backups, panel logs,')
-    print('services, panel firewall rules and dedicated certificates. Shared SSH and HTTP access stays.')
+    print('services, panel firewall rules, dedicated certificates and the private ACME webroot.')
+    print('Shared SSH and HTTP access stays.')
     if input('Type DELETE SERVERCORE to confirm: ') != 'DELETE SERVERCORE':
         print('Cancelled. Nothing removed.')
         return 2
