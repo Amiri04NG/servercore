@@ -97,6 +97,7 @@ class Features:
         self.branch_lock = threading.Lock()
         self.has_update = self.branch_info().get("available",False)
         self.proc = monitor.Processes()
+        self.hardware = monitor.Hardware()
         self.batch = []
         self.last_trend = self.last_scan = 0
         self.trend = dict(days=None,growth=None)
@@ -119,6 +120,10 @@ class Features:
         self.batch.append(d)
         if len(self.batch)==1 or len(self.batch)%15==0:
             self.db.record(self.batch)
+        try:
+            d["hardware"] = self.hardware.sample()
+        except (OSError, ValueError, OverflowError):
+            d["hardware"] = {}
         self.processes = self.proc.sample(total_ticks,d['ram_total'])
         if d['t']-self.last_trend>60:
             self.trend = self.db.forecast(d['disk_free'])

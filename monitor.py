@@ -300,3 +300,119 @@ def report(db,d,ssl_days,version):
                              (time.time()-DAY,kind)).fetchone()[0]
             lines.append(f'{kind}: {n}')
     return '\n'.join(lines+[version])
+
+class Hardware:
+    """One sampler per host. Rates use monotonic elapsed time, never the UI poll rate."""
+    def __init__(self, proc=Path('/proc'), sysfs=Path('/sys')):
+        self.proc, self.sysfs = proc, sysfs
+        self.before = {}
+        self.last = None
+        self.inventory = {}
+        self.next_inventory = 0
+
+    @staticmethod
+    def read(path):
+        try:
+            return path.read_text(errors='replace')
+        except OSError:
+            return ''
+
+    def inventory_sample(self):
+        disks = []
+        seen = set()
+        for row in self.read(self.proc/'self/mountinfo').splitlines():
+            left, sep, right = row.partition(' - ')
+            parts, fs = left.split(), right.split()
+            if not sep or len(parts)<5 or len(fs)<2 or parts[2] in seen:
+                continue
+            if fs[0] not in ('ext2','ext3','ext4','xfs','btrfs','f2fs','vfat','exfat','zfs','overlay'):
+                continue
+            path = parts[4].replace(r'\040',' ')
+            if path != '/' and (fs[0]=='overlay' or parts[3]!='/' and fs[0]!='btrfs'):
+                continue
+            try:
+                v = os.statvfs(path)
+            except OSError:
+                continue
+            if v.f_blocks:
+                disks.append(dict(path=path, fs=fs[0], free=round(v.f_bavail*v.f_frsize/G,3),
+                                  total=round(v.f_blocks*v.f_frsize/G,3),
+                                  used=round(100*(1-v.f_bfree/v.f_blocks),1)))
+                seen.add(parts[2])
+            if len(disks)>=32:
+                break
+        temps = []
+        for p in (self.sysfs/'class/hwmon').glob('hwmon*/temp*_input'):
+            value = self.read(p).strip()
+            if value.lstrip('-').isdigit() and -50000 <= int(value) <= 180000:
+                name = self.read(p.parent/'name').strip()
+                label = self.read(p.with_name(p.name.replace('_input','_label'))).strip()
+                temps.append([name, label or p.name.split('_')[0], round(int(value)/1000,1)])
+            if len(temps)>=16:
+                break
+        return dict(mounts=disks, temperatures=temps)
+
+    def sample(self):
+        now = time.monotonic()
+        dt = now-self.last if self.last is not None else 0
+        current = {}
+        def delta(key, values):
+            current[key] = values
+            old = self.before.get(key)
+            if not old or len(old)!=len(values) or not 0 < dt <= 10:
+                return None
+            diff = [a-b for a,b in zip(values,old)]
+            return diff if min(diff)>=0 else None
+
+        cores = {}
+        for row in self.read(self.proc/'stat').splitlines():
+            f = row.split()
+            if not f or not re.fullmatch(r'cpu\d+',f[0]) or len(f)<6:
+                continue
+            tick = delta(f[0],list(map(int,f[1:9])))
+            cores[f[0][3:]] = (round(100*(1-(tick[3]+tick[4])/sum(tick)),1)
+                                if tick and sum(tick) else None)
+        net = []
+        for row in self.read(self.proc/'net/dev').splitlines():
+            name, _, raw = row.rpartition(':')
+            name = name.strip()
+            fields = raw.split()
+            if not name or name=='lo' or len(fields)<16:
+                continue
+            rx, tx = int(fields[0]), int(fields[8])
+            diff = delta('net:'+name,[rx,tx])
+            net.append(dict(name=name, rx=round(diff[0]/dt) if diff else None,
+                            tx=round(diff[1]/dt) if diff else None,
+                            received=rx, sent=tx, drops=int(fields[3])+int(fields[11]),
+                            errors=int(fields[2])+int(fields[10])))
+        devices = []
+        for row in self.read(self.proc/'diskstats').splitlines():
+            f=row.split()
+            if len(f)<14 or re.match(r'^(loop|ram|zram|fd|sr)\d+$',f[2]):
+                continue
+            name=f[2]
+            diff=delta('disk:'+name,[int(f[i]) for i in (3,5,6,7,9,10,12)])
+            item=dict(name=name,queue=int(f[11]))
+            if diff:
+                reads,rs,rt,writes,ws,wt,busy=diff
+                ops=reads+writes
+                item.update(read=round(rs*512/dt),write=round(ws*512/dt),
+                            iops=round(ops/dt,1), latency=round((rt+wt)/ops,2) if ops else None,
+                            busy=min(100,round(busy/(10*dt),1)))
+            devices.append(item)
+        self.last,self.before=now,current
+        mem={f[0].rstrip(':'):int(f[1]) for row in self.read(self.proc/'meminfo').splitlines()
+             if len(f:=row.split())>1 and f[1].isdigit()}
+        pressure={}
+        for resource in ('cpu','memory','io'):
+            m=re.search(r'^some avg10=([0-9.]+)',self.read(self.proc/'pressure'/resource),re.M)
+            if m:
+                pressure[resource]=float(m[1])
+        freq=[float(v) for v in re.findall(r'^cpu MHz\s*:\s*([0-9.]+)',self.read(self.proc/'cpuinfo'),re.M)]
+        if now>=self.next_inventory:
+            self.inventory=self.inventory_sample()
+            self.next_inventory=now+30
+        return dict(cores=cores,load=[float(x) for x in self.read(self.proc/'loadavg').split()[:3]],
+                    mhz=round(sum(freq)/len(freq)) if freq else None,pressure=pressure,
+                    swap=mem.get('SwapTotal',0)/1048576,swap_free=mem.get('SwapFree',0)/1048576,
+                    net=net[:64],devices=devices[:96],**self.inventory)
