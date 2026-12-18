@@ -77,7 +77,12 @@ jobs:
           python3 -m venv /tmp/audit
           /tmp/audit/bin/pip install -q bandit==1.8.6
           /tmp/audit/bin/bandit -lll -ii server.py features.py monitor.py admin.py upgrade.py
-      - run: shellcheck -S error install.sh uninstall.sh servercore
+      - name: Summarize lower severity findings without source excerpts
+        if: always()
+        run: |
+          /tmp/audit/bin/bandit -q --exit-zero -f json -o /tmp/review.json server.py features.py monitor.py admin.py upgrade.py
+          jq -r '.results | group_by([.issue_severity,.test_id])[] | [.[0].issue_severity,.[0].test_id,.[0].test_name,length] | @tsv' /tmp/review.json
+      - run: shellcheck -S error install.sh uninstall.sh servercore tools/release.sh tests/container/cycle.sh
   idle:
     if: github.event_name == 'push' && contains(github.event.head_commit.message, '[idle-benchmark]')
     runs-on: ubuntu-24.04

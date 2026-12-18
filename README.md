@@ -5,9 +5,16 @@
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 Open **Explore** for device history, P95, previous averages and CSV. **Hardware** shows pressure, mounts and supported sensors. See [monitoring notes](V2.md#monitoring-in-221) for retention, alert rules and optional SMART checks.
 
-![ServerCore dashboard concept with desktop and mobile layouts](docs/images/servercore-dashboard.webp)
+![Live dashboard in Chrome with simulated metrics](docs/images/en-1440.jpg)
 
-*Earlier design with sample data. The live overview now includes per-core usage, network and disk I/O.*
+<details>
+<summary>Mobile screenshots in English and Persian</summary>
+
+<img src="docs/images/en-390.jpg" width="320" alt="Live dashboard in Chrome with simulated metrics"> <img src="docs/images/fa-390.jpg" width="320" alt="Live dashboard in Chrome with simulated metrics">
+
+</details>
+
+*Live dashboard in Chrome with simulated metrics* · [QA](TESTING.md)
 
 [Install](#install) · [Update](#update) · [Telegram](#telegram-notifications) · [V2 guide](V2.md) · [Security](SECURITY.md)
 
@@ -34,6 +41,8 @@ Already running V2 with the new terminal menu? Run `sudo ServerCore`, choose **1
 
 - **Option 1** fetches GitHub `main` over HTTPS without verifying a release signature. It backs up changed files, checks local HTTPS and attempts rollback if the check fails.
 - **Option 8 and web updates** require a signed release and a trusted key. See [update channels and limits](V2.md). Changes to the installer, dependencies and systemd units require separate deployment.
+
+Source archives create a local Git history. Use the signed release channel on those installations. The main updater requires a checkout with shared upstream history.
 
 ## Install
 
@@ -135,7 +144,7 @@ Developer Telegram: [@Amiri04Bot](https://t.me/Amiri04Bot)
 - Fresh installations use `/opt/ServerCore` for the application, private state, automatic backups and a separate ACME directory per installation. Older installations retain their original paths during updates.
 - Use menu option 7 to uninstall. Removing the directory manually leaves system registrations in place. Shared certificates, unrelated files and shared services are preserved. An old ACME directory no longer blocks installation.
 - Private runtime state and login information are stored in /opt/ServerCore/state.
-- The saved login information file is root-only (mode 0600).
+- The password verifier uses mode 0600. The menu cannot recover the password.
 - Never publish /opt/ServerCore/state, bot tokens, passwords, password hashes, private keys or TLS certificates in GitHub issues or commits.
 - For a complete removal, choose **7 — Uninstall ServerCore** in the terminal menu and type `DELETE SERVERCORE`. Shared SSH and HTTP rules, shared certificates, system packages and manual backups are preserved.
 
