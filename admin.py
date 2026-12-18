@@ -26,7 +26,14 @@ import secrets
 import string
 from pathlib import Path
 
-STATE = Path(os.environ.get("SERVERCORE_STATE_DIR", "/var/lib/servercore"))
+APP_DIR = Path(__file__).resolve().parent
+BUNDLED = APP_DIR == Path("/opt/ServerCore/app")
+INSTANCE = ""
+if BUNDLED:
+    INSTANCE = (APP_DIR / ".servercore-instance").read_text().strip()
+    if not re.fullmatch(r"[a-f0-9]{16}", INSTANCE):
+        raise ValueError("Invalid installation identifier")
+STATE = Path(os.environ.get("SERVERCORE_STATE_DIR", APP_DIR.parent/"state" if BUNDLED else "/var/lib/servercore"))
 STORE = STATE / "admin-state.json"
 ACCESS_FILE = STATE / "access.env"
 PASSWORD_FILE = STATE / "password-v2.json"
@@ -40,7 +47,7 @@ ACME = Path(os.environ.get(
     "SERVERCORE_APACHE_ACME_CONF",
     "/etc/apache2/sites-available/servercore-acme.conf",
 ))
-WEB = Path(os.environ.get("SERVERCORE_ACME_WEBROOT", "/var/www/servercore-acme"))
+WEB = Path(os.environ.get("SERVERCORE_ACME_WEBROOT", APP_DIR.parent/("acme-"+INSTANCE) if BUNDLED else "/var/www/servercore-acme"))
 LE_LIVE = Path(os.environ.get("SERVERCORE_LE_LIVE", "/etc/letsencrypt/live"))
 LOCK_FILE = Path("/run/lock/servercore-admin.lock")
 APACHECTL = shutil.which("apache2ctl") or "/usr/sbin/apache2ctl"
@@ -488,6 +495,8 @@ def renew_current():
 
 def certificate_name(identifier):
     # Stable, generic lineage names; no production domain or address is baked in.
+    if INSTANCE:
+        identifier = INSTANCE + ":" + identifier
     digest = hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:20]
     return "servercore-" + digest
 
@@ -822,7 +831,7 @@ def handle(request):
         if state().get("pending"):
             raise ValueError("Confirm pending access settings first")
         run("/usr/bin/systemd-run", "--collect", "--unit=servercore-update",
-            "--property=UMask=0077", "/usr/bin/python3", "/opt/servercore/upgrade.py", tag)
+            "--property=UMask=0077", "/usr/bin/python3", str(APP_DIR/"upgrade.py"), tag)
         return {"ok": True}
     if op == "set-password":
         password = request.get("password")

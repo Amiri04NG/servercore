@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.5
+
+Fresh installs keep app, state, automatic backups and an isolated ACME directory under /opt/ServerCore. Reinstall without deleting shared or unknown files left by older versions.
+
 ## 2.2.4
 
 Inspect and zoom chart snapshots, check sustained pressure, track measured interface traffic, inspect disk and CPU details, view panel overhead and suppress unreliable disk forecasts.

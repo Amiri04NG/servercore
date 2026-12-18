@@ -3,9 +3,11 @@ set -Eeuo pipefail
 
 REPO_URL="https://github.com/Amiri04NG/servercore.git"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-APP_DIR="/opt/servercore"
-STATE_DIR="/var/lib/servercore"
-WEBROOT="/var/www/servercore-acme"
+HOME_DIR="/opt/ServerCore"
+APP_DIR="$HOME_DIR/app"
+STATE_DIR="$HOME_DIR/state"
+WEBROOT=""
+CREATED_HOME=0
 SYSTEMD_DIR="/etc/systemd/system"
 CERT_NAME=""
 CREATED_APP=0
@@ -111,15 +113,16 @@ cleanup_failed_install() {
             fi
             remove_tagged_ufw_rules
         fi
-        [[ $CREATED_APP -eq 1 ]] && rm -rf "$APP_DIR"
-        [[ $CREATED_STATE -eq 1 ]] && rm -rf "$STATE_DIR"
-        [[ $CREATED_WEBROOT -eq 1 ]] && rm -rf "$WEBROOT"
+        [[ $CREATED_APP -eq 1 ]] && rm -rf --one-file-system -- "$APP_DIR"
+        [[ $CREATED_STATE -eq 1 ]] && rm -rf --one-file-system -- "$STATE_DIR"
+        [[ $CREATED_WEBROOT -eq 1 ]] && rm -rf --one-file-system -- "$WEBROOT"
+        if (( CREATED_HOME )); then rmdir -- "$HOME_DIR" 2>/dev/null || true; fi
         [[ $CREATED_USER -eq 1 ]] && userdel servercore >/dev/null 2>&1 || true
         echo "Partial ServerCore files have been removed. System packages were left installed." >&2
     fi
     exit "$rc"
 }
-trap cleanup_failed_install EXIT
+
 
 [[ ${EUID} -eq 0 ]] || fail "Run as root: sudo bash install.sh"
 [[ -r /etc/os-release ]] || fail "Cannot identify this Linux distribution."
@@ -130,20 +133,23 @@ case "${ID:-}" in
     *) fail "Supported operating systems: Ubuntu and Debian. Detected: ${PRETTY_NAME:-unknown}" ;;
 esac
 
-[[ ! -e "$APP_DIR" ]] || fail "$APP_DIR already exists. Use the ServerCore menu to update, or uninstall the existing installation first."
-[[ ! -e "$STATE_DIR" ]] || fail "$STATE_DIR already exists. Inspect or remove the previous ServerCore state before installing."
-[[ ! -e "$WEBROOT" ]] || fail "$WEBROOT already exists. Inspect the previous ACME webroot before installing."
+# The legacy public ACME directory is never a prerequisite for a new installation.
+for reserved in /opt/servercore /var/lib/servercore "$APP_DIR" "$STATE_DIR"; do
+    [[ ! -e "$reserved" && ! -L "$reserved" ]] || fail "Existing installation or state at $reserved. Use the ServerCore menu first."
+done
 [[ ! -e /etc/apache2/sites-available/servercore-panel.conf && ! -e /etc/apache2/sites-available/servercore-acme.conf ]] || fail "ServerCore Apache configuration already exists. Inspect the previous installation first."
 for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
-    [[ ! -e "$SYSTEMD_DIR/$unit" ]] || fail "A ServerCore systemd unit already exists: $unit. Inspect the previous installation first."
+    [[ ! -e "$SYSTEMD_DIR/$unit" && ! -L "$SYSTEMD_DIR/$unit" ]] || fail "A ServerCore systemd unit already exists: $unit. Inspect the previous installation first."
 done
 for command_path in /usr/local/bin/ServerCore /usr/local/bin/servercore /usr/local/sbin/servercore-uninstall; do
     [[ ! -e "$command_path" && ! -L "$command_path" ]] || fail "A ServerCore terminal command already exists: $command_path. Inspect the previous installation first."
 done
-[[ ! -e /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache ]] || fail "A ServerCore Certbot renewal hook already exists. Inspect the previous installation first."
+[[ ! -e /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache && ! -L /etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache ]] || fail "A ServerCore Certbot renewal hook already exists. Inspect the previous installation first."
 ! id servercore >/dev/null 2>&1 || fail "The servercore system account already exists. Inspect the previous installation before continuing."
 
 [[ -t 0 ]] || fail "Run interactively with bash <(curl -fsSL https://raw.githubusercontent.com/Amiri04NG/servercore/main/install.sh)"
+trap cleanup_failed_install EXIT
+unset SERVERCORE_STATE_DIR SERVERCORE_ACME_WEBROOT
 STAGE_FILE="$(mktemp /tmp/servercore-install.XXXXXXXX)"
 log "ServerCore  |  $PRETTY_NAME"
 begin_stage 1 "System packages"
@@ -191,6 +197,13 @@ PY
 
 finish_stage 0
 begin_stage 3 "ServerCore"
+# Reserve only our own paths. Retained shared ACME directories are never reused.
+if [[ ! -e "$HOME_DIR" && ! -L "$HOME_DIR" ]]; then
+    mkdir -m 0755 -- "$HOME_DIR"
+    CREATED_HOME=1
+fi
+[[ -d "$HOME_DIR" && ! -L "$HOME_DIR" && "$(stat -c '%u:%a' "$HOME_DIR")" == 0:755 ]] || fail "Unsafe ServerCore root."
+mkdir -m 0755 -- "$APP_DIR"
 CREATED_APP=1
 if [[ -f "$SCRIPT_DIR/server.py" && -f "$SCRIPT_DIR/admin.py" && -f "$SCRIPT_DIR/systemd/servercore.service" ]]; then
     echo "Using the local source package for this installation/test."
@@ -220,8 +233,15 @@ fi
 log "Preparing the dedicated service account and private state directory"
 useradd --system --home-dir "$STATE_DIR" --shell /usr/sbin/nologin servercore
 CREATED_USER=1
+mkdir -m 0750 -- "$STATE_DIR"
 CREATED_STATE=1
-install -d -o servercore -g servercore -m 0750 "$STATE_DIR"
+chown servercore:servercore "$STATE_DIR"
+INSTANCE="$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
+printf '%s\n' "$INSTANCE" > "$APP_DIR/.servercore-instance"
+chmod 0644 "$APP_DIR/.servercore-instance"
+chmod 0755 "$APP_DIR"
+WEBROOT="$HOME_DIR/acme-$INSTANCE"
+mkdir -m 0755 -- "$WEBROOT"
 CREATED_WEBROOT=1
 install -d -o root -g root -m 0755 "$WEBROOT/.well-known/acme-challenge"
 chmod 0755 "$WEBROOT" "$WEBROOT/.well-known" "$WEBROOT/.well-known/acme-challenge"
@@ -380,11 +400,7 @@ if ! ufw status | grep -q '^Status: active'; then
     if ask_yes "Enable UFW? Other services may be blocked"; then ENABLE_UFW=y; fi
 fi
 log "Starting services and verifying HTTPS"
-CERT_NAME="$(python3 - "$PANEL_HOST" <<'PY'
-import hashlib, sys
-print("servercore-" + hashlib.sha256(sys.argv[1].encode()).hexdigest()[:20])
-PY
-)"
+CERT_NAME="$(cd "$APP_DIR" && /usr/bin/python3 -B -c 'import admin,sys; print(admin.certificate_name(sys.argv[1]))' "$PANEL_HOST")"
 
 SERVERCORE_INITIAL_PASSWORD="$INITIAL_PASSWORD" python3 - "$STATE_DIR/password-v2.json" <<'PY'
 import hashlib, json, os, pwd, secrets, sys
@@ -415,7 +431,9 @@ PY
 UNITS_INSTALLED=1
 COMMANDS_INSTALLED=1
 for unit in servercore.service servercore-admin.socket servercore-admin@.service servercore-admin-expire.service servercore-admin-expire.timer servercore-certbot-renew.service servercore-certbot-renew.timer; do
-    install -m 0644 "$APP_DIR/systemd/$unit" "$SYSTEMD_DIR/$unit"
+    sed -e "s|/opt/servercore|$APP_DIR|g" -e "s|/var/lib/servercore|$STATE_DIR|g" \
+        -e '/^StateDirectory=/d' -e '/^StateDirectoryMode=/d' "$APP_DIR/systemd/$unit" > "$SYSTEMD_DIR/$unit"
+    chmod 0644 "$SYSTEMD_DIR/$unit"
 done
 install -m 0755 "$APP_DIR/servercore" /usr/local/bin/ServerCore
 ln -sfn /usr/local/bin/ServerCore /usr/local/bin/servercore
@@ -467,6 +485,7 @@ systemctl is-active --quiet servercore.service || fail "ServerCore service did n
 systemctl is-active --quiet servercore-admin.socket || fail "ServerCore administrator socket did not start."
 systemctl is-active --quiet apache2 || fail "Apache did not start."
 
+(cd "$APP_DIR" && /usr/bin/python3 -B -c 'import upgrade; upgrade.clean_empty_legacy_webroots()') || echo "Legacy ACME cleanup skipped."
 print_success_box() {
     local title="SERVERCORE INSTALLED SUCCESSFULLY"
     local width line border

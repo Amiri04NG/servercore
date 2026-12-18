@@ -3,6 +3,10 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/servercore"
 STATE_DIR="/var/lib/servercore"
+if [[ -f /opt/ServerCore/app/.servercore-instance ]]; then
+    APP_DIR="/opt/ServerCore/app"
+    STATE_DIR="/opt/ServerCore/state"
+fi
 REPO_URL="https://github.com/Amiri04NG/servercore.git"
 
 if [[ ${EUID} -ne 0 ]]; then
@@ -125,7 +129,7 @@ try:
 except FileNotFoundError:
     print("Login information is incomplete. Use Change Password to set a new password.")
 except Exception:
-    print("Could not read login information. Check /var/lib/servercore permissions and state files.")
+    print("Could not read login information. Check private state permissions and state files.")
 PY
 }
 

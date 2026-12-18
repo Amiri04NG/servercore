@@ -13,8 +13,8 @@ from pathlib import Path
 import admin
 from monitor import newer
 
-APP = Path('/opt/servercore')
-BACKUPS = Path('/var/backups')
+APP = admin.APP_DIR if admin.BUNDLED else Path('/opt/servercore')
+BACKUPS = APP.parent/('backups-'+admin.INSTANCE) if admin.BUNDLED else Path('/var/backups')
 SIGNERS = Path('/etc/servercore/release-signers')
 STATUS = Path('/run/servercore-update.status')
 REMOTE = 'https://github.com/Amiri04NG/servercore.git'
@@ -246,15 +246,59 @@ def remove_panel_rules(run):
             run('ufw', '--force', 'delete', 'allow', line.split()[2], 'comment', 'ServerCore panel')
 
 
+def clean_empty_legacy_webroots(root=Path('/')):
+    # Only rmdir: no glob deletion, no recursion through unknown content.
+    refs=[]
+    for base in ('etc/apache2','etc/nginx','etc/letsencrypt/renewal'):
+        for path in (root/base).rglob('*'):
+            if path.is_file() and path.suffix not in ('.pem','.key'):
+                refs.append(path.read_text(errors='replace'))
+    for name in ('servercore-acme','servercore-v2-acme'):
+        web=root/'var/www'/name
+        if not web.exists() or web.is_symlink() or web.is_mount():
+            continue
+        if any('/var/www/'+name in text for text in refs):
+            continue
+        known=web/'.well-known'
+        challenge=known/'acme-challenge'
+        if any(p.is_symlink() or p.is_mount() for p in (known,challenge)):
+            continue
+        for path in (challenge,known,web):
+            try:
+                path.rmdir()
+            except FileNotFoundError:
+                continue
+            except OSError:
+                break
+
+
 def purge(root, run, domains, webroot):
-    state = root/'var/lib/servercore'
-    app = root/'opt/servercore'
-    web = root/'var/www'/webroot
-    if webroot not in ('servercore-acme', 'servercore-v2-acme'):
+    bundled=bool(re.fullmatch(r'acme-[a-f0-9]{16}',webroot))
+    home=root/'opt/ServerCore'
+    if bundled:
+        if home.is_symlink() or home.is_mount():
+            raise ValueError('Unsafe ServerCore root')
+        app,state,web=home/'app',home/'state',home/webroot
+        backups=home/('backups-'+webroot[5:])
+    elif webroot in ('servercore-acme', 'servercore-v2-acme'):
+        state=root/'var/lib/servercore'
+        app=root/'opt/servercore'
+        web=root/'var/www'/webroot
+        backups=root/'var/backups'
+    else:
         raise ValueError('Unexpected ACME directory')
-    for folder in (state, app, web, root/'etc/servercore'):
+    for folder in (state, app, web, root/'etc/servercore', *((backups,) if bundled else ())):
         if folder.is_symlink() or folder.is_mount():
             raise ValueError(f'Unexpected link or mount: {folder}')
+    if bundled:
+        marker=app/'.servercore-instance'
+        if marker.is_symlink() or not marker.is_file() or 'acme-'+marker.read_text().strip()!=webroot:
+            raise ValueError('Installation identifier mismatch')
+    if root==Path('/'):
+        targets=(state,app,web,backups) if bundled else (state,app,web)
+        for row in Path('/proc/self/mountinfo').read_text().splitlines():
+            if any(row.split()[4].startswith(str(p)+'/') for p in targets):
+                raise ValueError('Nested mount in ServerCore files')
     remove_sites(root, run)
     units = root/'etc/systemd/system'
     for name in ('servercore-admin.socket', 'servercore-admin-expire.timer',
@@ -277,7 +321,7 @@ def purge(root, run, domains, webroot):
             else:
                 run(admin.CERTBOT, 'delete', '--cert-name', name, '--non-interactive', '--quiet')
     refs.extend(p.read_text(errors='replace') for p in (root/'etc/letsencrypt/renewal').glob('*.conf'))
-    web_path = re.compile(re.escape('/var/www/' + webroot) + r'(?![\w.-])')
+    web_path = re.compile(re.escape('/'+str(web.relative_to(root))) + r'(?![\w.-])')
     if any(web_path.search(text) for text in refs):
         print('Keeping shared ACME directory', web)
     elif web.exists():
@@ -320,6 +364,8 @@ def purge(root, run, domains, webroot):
     for name in UNITS:
         (units/name).unlink(missing_ok=True)
     run('systemctl', 'daemon-reload')
+    for name in ('servercore-admin-expire.timer','servercore-certbot-renew.timer'):
+        (root/'var/lib/systemd/timers'/('stamp-'+name)).unlink(missing_ok=True)
     for name in ('run/servercore-smart.json','run/servercore-admin.sock', 'run/servercore-update.status',
                  'etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache',
                  'etc/servercore/release-signers'):
@@ -330,7 +376,7 @@ def purge(root, run, domains, webroot):
     for log in (root/'var/log/apache2').glob('servercore-*.log*'):
         if re.fullmatch(r'servercore-(access|error)\.log(?:\.\d+(?:\.gz)?)?', log.name):
             log.unlink()
-    for backup in (root/'var/backups').glob('servercore-*'):
+    for backup in backups.glob('servercore-*'):
         if (re.fullmatch(r'servercore-(main-)?\d{19}', backup.name) and backup.is_dir()
                 and not backup.is_symlink() and not backup.is_mount()):
             if all(p.name in (*MAIN_FILES, 'ServerCore.cli') and p.is_file() for p in backup.iterdir()):
@@ -340,6 +386,10 @@ def purge(root, run, domains, webroot):
     for folder in (state, app):
         if folder.exists():
             shutil.rmtree(folder)
+    if bundled:
+        for folder in (backups,home):
+            if folder.exists() and not any(folder.iterdir()):
+                folder.rmdir()
     for name in ('usr/local/bin/ServerCore', 'usr/local/bin/servercore',
                  'usr/local/sbin/servercore-uninstall', 'run/lock/servercore-admin.lock'):
         (root/name).unlink(missing_ok=True)
@@ -366,7 +416,9 @@ def uninstall():
         except (OSError, ValueError, TypeError):
             print('Cannot identify owned certificates. Keeping certificate files.')
             domains = []
-        if str(admin.WEB) not in ('/var/www/servercore-acme', '/var/www/servercore-v2-acme'):
+        allowed=({APP.parent/('acme-'+admin.INSTANCE)} if admin.BUNDLED else
+                 {Path('/var/www/servercore-acme'),Path('/var/www/servercore-v2-acme')})
+        if admin.WEB not in allowed:
             raise ValueError('Unknown ACME webroot')
         if admin.legacy_timer() and not admin.independent_renewal():
             own = {admin.certificate_name(x) for x in domains}
@@ -375,6 +427,10 @@ def uninstall():
                 if input('Confirm another renewal schedule is working by typing RENEWAL VERIFIED: ') != 'RENEWAL VERIFIED':
                     return 2
         purge(Path('/'), run, domains, admin.WEB.name)
+        try:
+            clean_empty_legacy_webroots()
+        except OSError:
+            print('Legacy ACME cleanup skipped.')
     print('ServerCore removed.')
     return 0
 
