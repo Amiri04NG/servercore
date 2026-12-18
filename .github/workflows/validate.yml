@@ -105,4 +105,7 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build --build-arg DISTRO=${{ matrix.distro }} -t sc-test tests/container
-      - run: docker run --rm --init --network none -v "$PWD:/src:ro" sc-test
+      - run: |
+          mkdir /tmp/source
+          git archive HEAD | tar -x -C /tmp/source
+          docker run --rm --init --network none -v "/tmp/source:/src:ro" sc-test

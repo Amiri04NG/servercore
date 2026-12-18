@@ -50,7 +50,7 @@ chmod +x /usr/local/bin/{systemctl,snap,ufw,curl,dpkg-query} /snap/bin/certbot
 mkdir -p /var/www/servercore-acme/.well-known/acme-challenge
 for cycle in 1 2; do
     printf '\nn\nn\n' | timeout 100 script -qec 'bash /src/install.sh' /dev/null >/tmp/install-log || {
-        grep -Ei 'error|failed|missing|invalid|exception|denied|not found|cannot|requires|could not' /tmp/install-log | tail -10
+        grep -Ei 'error|failed|missing|invalid|fatal|exception|denied|not found|cannot|requires|could not' /tmp/install-log | tail -10
         exit 1
     }
     test -s /opt/ServerCore/state/password-v2.json
