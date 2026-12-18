@@ -64,6 +64,7 @@ def consume(factor,code):
 REPO = 'https://github.com/Amiri04NG/servercore'
 # Button label, dashboard fragment, public guide when private URLs are disabled.
 ACTIONS = {
+    'anomaly': ('Resource changes','home','monitoring-in-221'),
     'login': ('Open panel', 'home', 'sessions'),
     'logout': ('Sign in', 'home', 'sessions'),
     'failed': ('Review sign-ins', 'security', 'sessions'),
@@ -98,6 +99,7 @@ class Features:
         self.has_update = self.branch_info().get("available",False)
         self.proc = monitor.Processes()
         self.hardware = monitor.Hardware()
+        self.deviations = monitor.Deviations()
         self.batch = []
         self.last_trend = self.last_scan = 0
         self.trend = dict(days=None,growth=None)
@@ -117,13 +119,14 @@ class Features:
         if self.batch and self.batch[0]['t']//60!=d['t']//60:
             self.db.record(self.batch)
             self.batch = []
-        self.batch.append(d)
-        if len(self.batch)==1 or len(self.batch)%15==0:
-            self.db.record(self.batch)
         try:
             d["hardware"] = self.hardware.sample()
         except (OSError, ValueError, OverflowError):
             d["hardware"] = {}
+        d["deviations"]=self.deviations.update(d)
+        self.batch.append(d)
+        if len(self.batch)==1 or len(self.batch)%15==0:
+            self.db.record(self.batch)
         self.processes = self.proc.sample(total_ticks,d['ram_total'])
         if d['t']-self.last_trend>60:
             self.trend = self.db.forecast(d['disk_free'])
@@ -291,6 +294,9 @@ class Features:
         raise ValueError('Unknown action')
 
     def get(self,path,query):
+        if path=='explore':
+            args=parse_qs(query)
+            return self.db.explore(args.get('metric',['cpu'])[0],args.get('device',[''])[0],int(args.get('hours',['1'])[0]))
         if path=='history':
             return self.db.history(int(parse_qs(query).get('hours',['24'])[0]))
         if path=='preferences':
@@ -385,6 +391,16 @@ class Features:
                 msg = ('⚠ ' if target else '✓ Recovered · ')+k.upper()+f' {value:.1f}'+(' days' if k=='ssl' else '%')
                 if (not target and not prefs['recovery']) or emit(k,'alert' if target else 'recovered',msg):
                     self.db.put('active_'+k,target)
+        if prefs.get('anomaly') and d.get('deviations',{}).get('ready'):
+            active=d['deviations']['items']
+            signature=sorted(x['metric'] for x in active)
+            old=self.db.get('deviation_keys',[])
+            if old!=signature:
+                message='Sustained change · '+', '.join(
+                    f"{x['metric']} {x['value']:.1f}% (median {x['baseline']:.1f}%)" for x in active)
+                if (not active and not prefs['recovery']) or emit('anomaly','alert' if active else 'recovered',
+                        message if active else 'Resource usage returned to baseline'):
+                    self.db.put('deviation_keys',signature)
         boot = self.db.get('boot')
         if boot!=self.boot and (not boot or not prefs['reboot'] or emit('boot','notice','Server restarted')):
             self.db.put('boot',self.boot)

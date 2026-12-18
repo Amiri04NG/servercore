@@ -329,6 +329,52 @@ header,aside{background:var(--card)}
  .legend .avg{display:none}
  .legend button{font-size:12px}
 }
+.scope{display:flex;gap:6px;border-bottom:1px solid var(--line);overflow:auto}
+.scope button{border-radius:0;padding:10px 19px;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap}
+.scope .selected{color:var(--green);border-color:currentColor}
+.signal{border:1px solid var(--line);padding:7px 16px;border-radius:12px;background:linear-gradient(100deg,var(--soft),var(--card));color:var(--green);font-size:14px}
+.signal .help{color:var(--paper);font-size:12px;padding:5px}
+.signal.attention{color:var(--gold);background:var(--warn)}
+.strip{padding:15px 20px}
+.strip h2{font-size:16px}
+.heat{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:7px;margin-top:12px}
+.heat>div{display:flex;justify-content:space-between;align-items:center;padding:8px;gap:3px;background:var(--bg);font-size:13px;border-radius:7px;position:relative;overflow:hidden}
+.heat>div:after{content:'';position:absolute;inset:auto auto 0 0;height:3px;width:var(--pct);background:var(--ink)}
+.tiles{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.tiles>div{background:var(--bg);padding:16px;border-radius:12px}
+.tiles strong{display:block;font-size:clamp(16px,1.5vw,25px);overflow-wrap:anywhere}
+[dir=rtl] .tiles strong{text-align:right}
+.trace{display:block;width:100%;height:220px;background:repeating-linear-gradient(0deg,var(--line) 0 1px,transparent 1px 25%)}
+#metric-select{min-width:min(220px,100%);font-weight:600}
+.wall{display:grid;gap:inherit;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}
+.wall .history-card{display:flex;flex-direction:column;justify-content:space-between}
+.wall .chart{height:290px}
+.wall .duo{grid-template-columns:minmax(0,1fr)}
+.wall .flow{padding:13px 17px}
+.wall .pair{margin:5px 0}
+.wall .wave{height:34px;margin:4px 0}
+.wall .pair strong{font-size:19px}
+@media(max-width:1180px){.wall{display:contents}.wall .duo{grid-template-columns:repeat(2,minmax(0,1fr))}.wall .chart{height:215px}}
+@media(max-width:780px){
+ .scope{gap:0;justify-content:space-between}
+ .scope button{font-size:12px;padding:8px 4px;flex:auto}
+ .signal{font-size:12px;padding:6px 9px}.signal .row{gap:5px}.signal .split{gap:4px}.signal .help{font-size:11px}
+ .wall .duo{grid-template-columns:minmax(0,1fr)}
+ .wall .chart{height:172px}
+ .strip{padding:12px}.strip small{font-size:11px}
+ .heat{grid-template-columns:repeat(auto-fit,minmax(63px,1fr));gap:5px}.heat>div{padding:7px 5px;font-size:12px}
+ .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles>div{padding:10px}
+ .trace{height:160px}.exploration .tabs{width:100%}.exploration .tabs button{flex:auto}
+ .exploration select{width:100%}.exploration small{font-size:11px}
+ .metric small{direction:ltr}
+}
+.scope .wide{margin-inline-start:auto;color:var(--blue)}
+html.focus header,html.focus aside{display:none}
+html.focus main{padding:16px;margin:0}
+html.focus #view{max-width:none}
+.trace{touch-action:pan-y;cursor:crosshair}
+#readout{min-height:26px;text-align:center;color:var(--paper)}
+@media(max-width:600px){.scope .wide{width:30px;font-size:16px}}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -608,7 +654,7 @@ function transfer(kind){
  <svg class="wave" viewBox="0 0 360 52" preserveAspectRatio="none" aria-label="${t('Live rates, up to 60 seconds','نرخ زنده، حداکثر ۶۰ ثانیه')}"><path d="M0 5H360 M0 26H360 M0 48H360" stroke="var(--line)" stroke-dasharray="3 4"/>${graph}</svg>
  <div class="facts">${details.map(([k,v])=>`<div><small>${k}</small><bdi dir="ltr">${v}</bdi></div>`).join('')}</div></section>`
 }
-function hardware(){
+function hardware(full=false){
  const h=d.hardware
  if(!h)return ''
  const entries=Object.entries(h.cores||{})
@@ -618,19 +664,94 @@ function hardware(){
  const details=line(t('Load · 1 / 5 / 15 min','بار · ۱ / ۵ / ۱۵ دقیقه'),load)+line(t('Mean frequency','میانگین فرکانس'),h.mhz?h.mhz+' MHz':'—')+line('Swap',h.swap?size(h.swap-h.swap_free)+' / '+size(h.swap):'—')+line(t('Stall time · 10s (CPU / RAM / I/O)','زمان توقف در ۱۰ ثانیه (CPU / RAM / I/O)'),psi)
  const temps=(h.temperatures||[]).map(([name,label,v])=>line(esc(name+' · '+label),fmt(v)+' °C')).join('')
  const disks=(h.mounts||[]).map(m=>`<div class="volume"><div class="split"><strong dir="ltr">${esc(m.path)}</strong><small>${esc(m.fs)}</small></div><div class="meter"><i style="width:${m.used}%;background:var(--gold)"></i></div><div class="split"><small>${t('Free','آزاد')} <bdi>${size(m.free)}</bdi></small><bdi>${fmt(m.used)}%</bdi></div></div>`).join('')
- return `<div class="duo">${transfer('net')}${transfer('devices')}</div>
- <div class="duo specs">${card(t('Processor & memory','پردازنده و حافظه'),'<div class="cores" dir="ltr">'+bars+'</div><div>'+details+temps+'</div>')}${card(t('Mounted volumes','فضاهای ذخیره‌سازی'),disks||'—')}</div>`
+ if(!full)return `<div class="duo">${transfer('net')}${transfer('devices')}</div>`
+ return `<div class="duo specs">${card(t('Processor & memory','پردازنده و حافظه'),'<div class="cores" dir="ltr">'+bars+'</div><div>'+details+temps+'</div>')}${card(t('Mounted volumes','فضاهای ذخیره‌سازی'),disks||'—')}</div>`
+}
+let wide=false
+let pane='pulse',fieldKey='cpu',devKey='',period=1,report=null,reportTime=0,reportKey=''
+const sections=()=>[['pulse',t('Live','زنده')],['analysis',t('Explore','تحلیل')],['equipment',t('Hardware','سخت‌افزار')],['tasks',t('Processes','پردازش‌ها')]]
+function insightBar(){
+ const a=d.deviations||{},changes=a.items||[]
+ const smart=(d.hardware?.smart||[]).filter(x=>!x.passed)
+ const label=changes.length?t('Sustained change','تغییر پایدار'):a.ready?t('No unusual rise detected','افزایش غیرعادی دیده نشد'):t('Learning baseline','در حال یادگیری الگوی مصرف')
+ const notices=changes.map(x=>`<div class="split"><bdi>${esc(x.metric.toUpperCase())}</bdi><bdi dir="ltr">${fmt(x.baseline)}% → ${fmt(x.value)}%</bdi></div>`).join('')
+ return `<div class="scope">${sections().map(([k,v])=>button('pane-'+k,v,k===pane?'selected':'')).join('')}<button class="wide" data-do="wide" aria-label="${t('Focus mode','حالت تمرکز')}" title="${t('Focus mode','حالت تمرکز')}">${wide?'↙':'⛶'}</button></div>
+ ${smart.length?button('pane-equipment','SMART · '+t('Health check failed','خطای سلامت دیسک')+' '+smart.map(x=>esc(x.name)).join(', '),'alert'):''}
+ ${pane==='pulse'||changes.length?`<section class="signal ${changes.length?'attention':''}"><div class="split"><span class="row"><svg width="25" height="22" viewBox="0 0 28 20"><path d="M1 10H7L11 2L16 18L20 10H27" fill="none" stroke="currentColor" stroke-width="2"/></svg>${label}</span>${button('explain',t('How it works','روش تشخیص'),'help')}</div>${notices}</section>`:''}`
+}
+function metricOptions(){
+ const h=d.hardware||{}
+ const list=[['cpu','','CPU'],['ram','','RAM'],['disk','',t('Root disk','دیسک اصلی')],['load','',t('Load · 1 min','بار یک دقیقه')],['steal','','CPU steal'],['iowait','','I/O wait'],['cpu_wait','','CPU PSI'],['memory','','RAM PSI'],['io','','I/O PSI']]
+ for(const r of (h.net||[]).slice(0,4))for(const [k,n] of [['rx','↓ RX'],['tx','↑ TX']])list.push([k,r.name,r.name+' · '+n])
+ for(const r of (h.devices||[]).slice(0,4))for(const [k,n] of [['read',t('Read','خواندن')],['write',t('Write','نوشتن')],['latency',t('Latency','تأخیر')],['iops','IOPS'],['busy',t('Busy','مشغول')]])list.push([k,r.name,r.name+' · '+n])
+ return list
+}
+function formatMetric(n){
+ if(n==null)return '—'
+ if(['rx','tx','write','read'].includes(fieldKey))return rate(n)
+ return fmt(n,2)+(fieldKey==='latency'?' ms':['load','iops'].includes(fieldKey)?'':'%')
+}
+function explore(){
+ const options=metricOptions(), info=report.stats, rows=report.points
+ const selector=`<select aria-label="${t('Metric','شاخص')}" id="metric-select" dir="auto">${options.map(([k,n,title],i)=>`<option value="${i}" ${k===fieldKey&&devKey===n?'selected':''}>${esc(title)}</option>`).join('')}</select>`
+ const head=`<div class="split">${selector}${tabs([[1,'1h'],[6,'6h'],[24,'24h'],[168,'7d'],[720,'30d']],period,'period-')}</div>`
+ if(!rows.length)return card(t('Explore history','تحلیل تاریخچه'),head+'<p>'+t('No samples in this interval. New metrics start after the update.','در این بازه نمونه‌ای نیست. ثبت شاخص‌های جدید پس از به‌روزرسانی آغاز می‌شود.')+'</p>')
+ const max=Math.max(info.high,0.01),x=p=>5+990*(p[0]-report.start)/(report.end-report.start||1), y=v=>195-185*v/max
+ let last=null
+ const plot=rows.map(p=>{
+  const bar=`M${x(p)} ${y(p[2])}V${y(p[3])}`
+  const link=last&&p[0]-last[0]<=report.step?`<path d="M${x(last)} ${y(last[1])}L${x(p)} ${y(p[1])}" stroke="var(--green)" vector-effect="non-scaling-stroke" stroke-width="2"/>`:''
+  last=p
+  return `<g><title>${stamp(p[0])} · ${formatMetric(p[1])}</title><path d="${bar}" stroke="var(--blue)" opacity=".48" stroke-width="4"/>${link}<ellipse cx="${x(p)}" cy="${y(p[1])}" rx="3" ry="2" fill="var(--green)"/></g>`
+ }).join('')
+ const tiles=[[t('Average','میانگین'),info.mean],['P95',info.p95],[t('Peak','اوج'),info.high],[t('Minimum','کمینه'),info.low]]
+ const cmp=info.previous==null?'—':formatMetric(info.previous)
+ return `<section class="card stack exploration">${head}<div class="tiles">${tiles.map(([n,v])=>`<div><small>${n}</small><strong dir="ltr">${formatMetric(v)}</strong></div>`).join('')}</div>
+ <div class="split"><small class="green">${t('Mean','میانگین')} · <span style="color:var(--blue)">${t('Min–max','کمینه تا اوج')}</span></small><bdi>${formatMetric(max)}</bdi></div>
+ <svg class="trace" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" aria-label="${esc(fieldKey)}">${plot}</svg>
+ <div class="split" dir="ltr"><small>${stamp(report.start)}</small><small>${stamp(report.end)}</small></div>
+ <small id="readout">${t('Tap the chart for a reading','برای دیدن مقدار، نمودار را لمس کن')}</small>
+ <div>${line(t('Previous interval average','میانگین بازهٔ قبل'),cmp)}${line(t('Peak minute','زمان اوج'),stamp(info.peak_time))}${line(t('Recorded minutes','دقایق ثبت‌شده'),report.minutes+' / '+period*60)}</div>
+ <div class="split"><small>${t('P95 uses minute averages.','صدک ۹۵ بر اساس میانگین‌های یک‌دقیقه‌ای است.')}</small>${button('csv',t('Export CSV','دانلود CSV'))}</div></section>`
+}
+function inspectTrace(e){
+ if(!report?.points?.length||!e.target.closest?.('.trace'))return
+ const rect=e.target.closest('.trace').getBoundingClientRect()
+ const ts=report.start+(report.end-report.start)*(e.clientX-rect.left)/rect.width
+ const row=report.points.reduce((best,p)=>Math.abs(p[0]-ts)<Math.abs(best[0]-ts)?p:best)
+ $('#readout').textContent=stamp(row[0])+' · '+formatMetric(row[1])+'  ('+formatMetric(row[2])+' – '+formatMetric(row[3])+')'
+}
+document.addEventListener('pointerdown',inspectTrace)
+document.addEventListener('pointermove',inspectTrace)
+function sensors(){
+ const h=d.hardware||{}
+ const gpu=(h.gpus||[]).map(r=>line(esc(r.vendor)+' · '+esc(r.name),[r.usage==null?'':fmt(r.usage)+'%',r.total?size(r.used/2**30)+' / '+size(r.total/2**30):''].filter(Boolean).join(' · ')||'—')).join('')
+ const smart=(h.smart||[]).map(r=>line(esc(r.name),(r.passed?t('Passed','سالم'):t('Failed','خطا'))+(r.temp!=null?' · '+fmt(r.temp)+' °C':'')+(r.wear!=null?' · '+t('Used','فرسودگی')+' '+fmt(r.wear)+'%':''))).join('')
+ return '<div class="duo specs">'+card('GPU',gpu||t('No GPU exposed by the driver.','درایور اطلاعات پردازندهٔ گرافیکی را ارائه نکرده.'))+card('S.M.A.R.T.',smart||t('No recent report. Requires the optional collector and compatible drives.','گزارش تازه‌ای نیست. گردآورندهٔ اختیاری و دیسک سازگار لازم است.'))+'</div>'
+}
+function cpuStrip(){
+ const h=d.hardware||{}, cells=Object.entries(h.cores||{})
+ if(!cells.length)return ''
+ const val=k=>h.wait?.[k]==null?'—':fmt(h.wait[k])+'%'
+ return `<section class="card strip"><div class="split"><h2>${t('CPU cores','هسته‌های پردازنده')}</h2><small dir="ltr">Load · ${fmt(h.load?.[0],2)}　 Steal · ${val('steal')}　 I/O wait · ${val('iowait')}</small></div><div class="heat" dir="ltr">${cells.slice(0,32).map(([k,n])=>`<div style="--pct:${n||0}%;--ink:var(--${n>90?'bad':n>70?'gold':'green'})"><small>#${esc(k)}</small><b>${n==null?'—':fmt(n,0)+'%'}</b></div>`).join('')}</div>${cells.length>32?button('pane-equipment',t('All cores','همهٔ هسته‌ها')):''}</section>`
 }
 function overview(){
+ const top=identity()+insightBar()
+ if(pane==='analysis')return top+explore()
+ if(pane==='tasks')return top+processes()
+ if(pane==='equipment')return top+hardware(true)+sensors()+serverDetails()
+
  const days=d.trend?.days
  const alert=days!=null&&days<90?t('Disk may be full in ~','تخمین پر شدن دیسک تا حدود ')+Math.ceil(days)+t(' days',' روز دیگر'):d.disk>=limits.disk_limit?t('Disk usage is high','مصرف دیسک بالاست'):''
  const high=['cpu','ram'].filter(k=>d[k]>=limits[k+'_limit'])
- return `${identity()}
+ return `${top}
  ${metrics()}${alert?`<a href="#storage" class="alert">${icon('warn',26)}${alert}<span class="cta"><b>${t('View storage','بررسی فضا')}</b>${icon('arrow',18)}</span></a>`:''}
  ${high.length?`<a class="alert" href="#history">${t('High usage','مصرف بالا')} · ${high.join(' / ').toUpperCase()}</a>`:''}
  ${d.ssl_days!=null&&d.ssl_days<=7?`<a class="alert" href="settings#access">TLS · ${d.ssl_days<0?t('Check certificate','بررسی گواهی'):d.ssl_days+t(' days left',' روز مانده')}</a>`:''}
- ${chart()}${hardware()}${processes()}
- ${card(t('Server information','اطلاعات سرور'),line('IP',esc(d.ip))+line('OS',esc(d.os))+line('TLS',d.ssl_days==null?'—':d.ssl_days+t(' days',' روز'))+line(t('Free disk','فضای آزاد'),size(d.disk_free))) }`
+ <div class="wall">${chart()}${hardware()}</div>${cpuStrip()}${processes()}`
+}
+function serverDetails(){
+ return `${card(t('Server information','اطلاعات سرور'),line('IP',esc(d.ip))+line('OS',esc(d.os))+line('TLS',d.ssl_days==null?'—':d.ssl_days+t(' days',' روز'))+line(t('Free disk','فضای آزاد'),size(d.disk_free))) }`
 }
 let limits={},config={},scanTimer,rangeCache,refreshBusy=false,loading=false
 function storage(s){
@@ -709,10 +830,14 @@ async function loadEvents(n){
  }finally{box.removeAttribute('aria-busy')}
 }
 document.addEventListener('change',e=>{
+ if(e.target.id==='metric-select'){
+  const option=metricOptions()[+e.target.value]
+  if(option){[fieldKey,devKey]=option;render(true)}
+ }
  if(e.target.matches('[data-log-page]'))loadEvents(+e.target.value)
 })
 function alerts(data,c){
- const labels={cpu:'CPU',ram:'RAM',disk:t('Disk','دیسک'),ssl:t('TLS expiry · 7 days','انقضای SSL · ۷ روز'),reboot:t('Reboot','راه‌اندازی مجدد'),login:t('New login','ورود جدید'),logout:t('Sign out','خروج از پنل'),failed:t('Failed login','ورود ناموفق'),update:t('New release','نسخه جدید'),recovery:t('Resource recovery','بازگشت به حالت عادی'),daily:t('Daily report','گزارش روزانه'),panel_link:t('Include private panel URL in Telegram','ارسال لینک خصوصی پنل در تلگرام')}
+ const labels={anomaly:t('Sustained changes from baseline','تغییرات پایدار نسبت به الگوی مصرف'),cpu:'CPU',ram:'RAM',disk:t('Disk','دیسک'),ssl:t('TLS expiry · 7 days','انقضای SSL · ۷ روز'),reboot:t('Reboot','راه‌اندازی مجدد'),login:t('New login','ورود جدید'),logout:t('Sign out','خروج از پنل'),failed:t('Failed login','ورود ناموفق'),update:t('New release','نسخه جدید'),recovery:t('Resource recovery','بازگشت به حالت عادی'),daily:t('Daily report','گزارش روزانه'),panel_link:t('Include private panel URL in Telegram','ارسال لینک خصوصی پنل در تلگرام')}
  return card('Telegram',field('uid',t('User ID','شناسه کاربری'),'text',c.uid)+field('token',c.configured?t('Bot token · leave blank to keep','توکن ربات · برای حفظ توکن قبلی خالی بگذار'):t('Bot token','توکن ربات'),'password','','autocomplete="off"')+`<div class="row">${button('telegram',t('Save Telegram','ذخیره تلگرام'),'primary')}${button('test',t('Send test','ارسال آزمایشی'))}</div>`)+
  card(t('Alert preferences','تنظیم اعلان‌ها'),Object.entries(labels).map(([k,n])=>`<div class="split"><label class="row"><input type="checkbox" id="pref-${k}" ${limits[k]?'checked':''}>${n}</label>${keys.includes(k)?`<label><input id="pref-${k}_limit" type="number" min="10" max="100" value="${limits[k+'_limit']}" style="width:82px"> %</label>`:''}</div>`).join('')+
  field('pref-hour',t('Report time · UTC','ساعت گزارش · به وقت UTC'),'time',limits.hour)+button('save',t('Save preferences','ذخیره تنظیمات'),'primary'))+
@@ -786,18 +911,27 @@ async function render(quiet=false){
   let body=''
   if(['home','history','storage'].includes(page)){
    const useCache=quiet&&rangeCache?.hours===hours&&Date.now()-rangeCache.time<30000
-   const range=page==='storage'?v2('storage'):hours===0?null:useCache?rangeCache.data:v2('history?hours='+hours)
+   const skipRange=page==='home'&&pane!=='pulse'
+   const range=page==='storage'?v2('storage'):hours===0||skipRange?null:useCache?rangeCache.data:v2('history?hours='+hours)
    const [status,h,p]=await Promise.all([api('status?live=1'),range,
      quiet&&limits.cpu_limit?{prefs:limits}:v2('preferences?summary=1')])
    if(id!==revision)return
    d=status;limits=p.prefs;series=status.history
    if(!config.branch)document.documentElement.setAttribute('data-update',String(!!d.has_update))
+   if(page==='home'&&pane==='analysis'){
+    const query='explore?metric='+fieldKey+'&device='+encodeURIComponent(devKey)+'&hours='+period
+    if(!report||reportKey!==query||Date.now()-reportTime>30000){
+     const result=await v2(query)
+     if(id!==revision)return
+     report=result;reportKey=query;reportTime=Date.now()
+    }
+   }
    if(page==='storage'){
     body=storage(h)
     if(h.running)scanTimer=setTimeout(()=>render(true),2200)
    }else{
-    if(hours!==0&&!useCache)rangeCache={hours,time:Date.now(),data:h}
-    const selected=hours===0?liveHistory(series):h
+    if(hours!==0&&!useCache&&!skipRange)rangeCache={hours,time:Date.now(),data:h}
+    const selected=hours===0||skipRange?liveHistory(series):h
     points=selected.points;stats=selected.stats
     body=page==='home'?overview():chart()+card(t('Summary','خلاصه'),table(['',t('Min','کمترین'),t('Average','میانگین'),t('Peak','بیشترین')],keys.map((k,i)=>[names()[i],...stats[k].map(n=>n==null?'—':fmt(n)+'%')])))
    }
@@ -829,6 +963,20 @@ function confirmAction(action){
  dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
 }
 async function action(a){
+ if(a==='wide'){
+  wide=!wide;document.documentElement.classList.toggle('focus',wide)
+  return render(true)
+ }
+ if(a.startsWith('pane-')){pane=a.slice(5);return render(true)}
+ if(a.startsWith('period-')){period=+a.slice(7);return render(true)}
+ if(a==='explain')return dialog('<p>'+t('After 2 minutes, six consecutive high samples trigger a notice. CPU must rise by at least 20 percentage points, RAM, steal or pressure by 8. The baseline uses up to 5 minutes of recent measurements.','بعد از دو دقیقه، شش نمونهٔ پیاپی بالا باعث اعلان می‌شود. افزایش پردازنده باید حداقل ۲۰ واحد درصد و رم، زمان ربوده‌شده یا فشار منابع حداقل ۸ واحد درصد باشد. مبنا حداکثر پنج دقیقهٔ اخیر است.')+'</p>')
+ if(a==='csv'&&report){
+  const csv=['utc,mean,min,max',...report.points.map(([ts,...v])=>[new Date(ts*1000).toISOString(),...v].join(','))].join('\n')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
+  link.download='servercore-'+fieldKey+'-'+period+'h.csv';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),3000);return
+ }
  if(a.startsWith('pick-')){
   const kind=a.slice(5)
   return dialog('<div class="pick-list">'+d.hardware[kind].map((r,i)=>button('device-'+kind+'-'+i,esc(r.name),r.name===chosen[kind]?'primary':'btn')).join('')+'</div>')
@@ -937,9 +1085,9 @@ function openRoute(){
  }
  return render()
 }
-window.onhashchange=()=>{sheet.close();window.scrollTo(0,0);openRoute()}
+window.onhashchange=()=>{wide=false;document.documentElement.classList.toggle('focus',false);pane='pulse';sheet.close();window.scrollTo(0,0);openRoute()}
 async function refresh(){
- if(document.hidden||sheet.open||loading||refreshBusy||!['home','history'].includes(page))return
+ if((page==='home'&&pane==='analysis'&&report&&Date.now()-reportTime<30000)||document.activeElement?.id==='metric-select'||document.hidden||sheet.open||loading||refreshBusy||!['home','history'].includes(page))return
  refreshBusy=true
  try{await render(true)}finally{refreshBusy=false}
 }

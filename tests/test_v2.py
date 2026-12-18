@@ -221,6 +221,14 @@ class Integration(unittest.TestCase):
             self.assertEqual(live['history'],rows[-61:])
             self.assertEqual(len(self.call('/api/status',cookie=session)['history']),1801)
 
+    def test_explore_auth_and_validation(self):
+        path='/api/v2/explore?metric=cpu&hours=1'
+        self.call(path,status=401)
+        sid=self.call('/api/login',dict(password='test'))
+        self.assertIn('minutes',self.call(path,cookie=sid))
+        self.call('/api/v2/explore?metric=invalid',cookie=sid,status=400)
+        self.call('/api/v2/explore?metric=rx&hours=999',cookie=sid,status=400)
+
     def test_sampling_interval(self):
         panel=self.panel
         with patch.object(panel,'sample'),patch.object(panel.time,'monotonic',side_effect=[0,.1]),patch.object(panel.time,'sleep',side_effect=StopIteration) as sleep:

@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.1
+
+Explore per-device history, compare intervals, inspect peaks and export CSV. Switch dashboard views, check CPU steal, GPU and optional SMART reports, and enable sustained-change alerts.
+
 ## 2.1.2
 
 Sign-in buttons display Telegram and GitHub beside their icons.

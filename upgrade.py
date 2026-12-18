@@ -302,7 +302,7 @@ def purge(root, run, domains, webroot):
     for name in UNITS:
         (units/name).unlink(missing_ok=True)
     run('systemctl', 'daemon-reload')
-    for name in ('run/servercore-admin.sock', 'run/servercore-update.status',
+    for name in ('run/servercore-smart.json','run/servercore-admin.sock', 'run/servercore-update.status',
                  'etc/letsencrypt/renewal-hooks/deploy/servercore-reload-apache',
                  'etc/servercore/release-signers'):
         (root/name).unlink(missing_ok=True)

@@ -21,7 +21,7 @@ DAY = 86400
 G = 1024**3
 DEFAULTS = dict(cpu=True, ram=True, disk=True, ssl=True, reboot=True,
                 login=False, logout=False, failed=False, update=True, recovery=True,
-                daily=False, hour='08:00', cpu_limit=80, ram_limit=80,
+                anomaly=False, daily=False, hour='08:00', cpu_limit=80, ram_limit=80,
                 disk_limit=80, country='', ttl=30, panel_link=False)
 
 
@@ -66,6 +66,10 @@ class Store:
             CREATE TABLE IF NOT EXISTS samples(
               t INTEGER PRIMARY KEY,n INTEGER,cpu REAL,ram REAL,disk REAL,
               cmin REAL,cmax REAL,rmin REAL,rmax REAL,dmin REAL,dmax REAL,used REAL);
+            CREATE TABLE IF NOT EXISTS telemetry(
+              metric TEXT,dev TEXT,t INTEGER,avg REAL,low REAL,high REAL,n INTEGER,
+              PRIMARY KEY(metric,dev,t)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS telemetry_time ON telemetry(t);
             CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT);
             CREATE TABLE IF NOT EXISTS events(t INTEGER,kind TEXT,info TEXT);
             """)
@@ -92,6 +96,14 @@ class Store:
                *(v for a in values for v in (min(a),max(a))),batch[-1]['disk_used']]
         with self.db() as db:
             db.execute('INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',row)
+            extras=collections.defaultdict(list)
+            for sample in batch:
+                for key,val in extra_metrics(sample).items():
+                    extras[key].append(val)
+            db.executemany('INSERT OR REPLACE INTO telemetry VALUES(?,?,?,?,?,?,?)',
+                ((k,dev,t,sum(vals)/len(vals),min(vals),max(vals),len(vals))
+                 for (k,dev),vals in extras.items()))
+            db.execute('DELETE FROM telemetry WHERE t<?',(t-30*DAY,))
             db.execute('DELETE FROM samples WHERE t<?',(t-30*DAY,))
             db.execute('DELETE FROM events WHERE t<?',(t-30*DAY,))
 
@@ -111,6 +123,44 @@ class Store:
                     sum({k}*n)/sum(n),max({k[0]}max)
                     FROM samples WHERE t>=?""",(start,)).fetchone())
             return dict(points=points,stats=stats)
+
+    def explore(self, metric, device, hours, now=None):
+        if hours not in (1,6,24,168,720) or len(device)>64:
+            raise ValueError('Invalid range or device')
+        end = int(now or time.time())//60*60
+        start = end-hours*3600+60
+        step = max(60,hours*3600//180)
+        if metric in ('cpu','ram','disk'):
+            sql = f'SELECT t,{metric} AS v,{metric[0]}min,{metric[0]}max,n FROM samples WHERE t BETWEEN ? AND ?'
+            params = ()
+        elif metric in ('rx','tx','read','write','iops','latency','busy','load','memory','io','cpu_wait','steal','iowait'):
+            sql = 'SELECT t,avg AS v,low,high,n FROM telemetry WHERE metric=? AND dev=? AND t BETWEEN ? AND ?'
+            params = (metric,device)
+        else:
+            raise ValueError('Unknown metric')
+        with self.db() as db:
+            rows = db.execute(sql+' ORDER BY t',(*params,start,end)).fetchall()
+            previous = None
+            if hours<720:
+                previous = db.execute('SELECT sum(v*n)/sum(n) FROM ('+sql+')',
+                                      (*params,start-hours*3600,start-60)).fetchone()[0]
+        groups = {}
+        for ts,v,lo,hi,n in rows:
+            bucket = start+(ts-start)//step*step
+            g=groups.setdefault(bucket,[0,0,lo,hi])
+            g[0]+=v*n
+            g[1]+=n
+            g[2]=min(g[2],lo)
+            g[3]=max(g[3],hi)
+        data = [[ts,round(s/n,4),lo,hi] for ts,(s,n,lo,hi) in groups.items()]
+        stats = {}
+        if rows:
+            ordered=sorted(r[1] for r in rows)
+            stats=dict(low=min(r[2] for r in rows),high=max(r[3] for r in rows),
+                       mean=sum(r[1]*r[4] for r in rows)/sum(r[4] for r in rows),
+                       p95=ordered[(95*len(rows)-1)//100],previous=previous,
+                       peak_time=max(rows,key=lambda r:r[3])[0])
+        return dict(points=data,stats=stats,start=start,end=end,step=step,minutes=len(rows))
 
     def forecast(self, free):
         with self.db() as db:
@@ -350,7 +400,21 @@ class Hardware:
                 temps.append([name, label or p.name.split('_')[0], round(int(value)/1000,1)])
             if len(temps)>=16:
                 break
-        return dict(mounts=disks, temperatures=temps)
+        gpus=[]
+        for path in (self.sysfs/'class/drm').glob('card[0-9]*'):
+            if not re.fullmatch('card[0-9]+',path.name):
+                continue
+            dev=path/'device'
+            vendor=self.read(dev/'vendor').strip()
+            if not vendor:
+                continue
+            gpu=dict(name=path.name,vendor={'0x1002':'AMD','0x10de':'NVIDIA','0x8086':'Intel'}.get(vendor,vendor))
+            for key,source in [('usage','gpu_busy_percent'),('used','mem_info_vram_used'),('total','mem_info_vram_total')]:
+                value=self.read(dev/source).strip()
+                if value.isdigit():
+                    gpu[key]=int(value)
+            gpus.append(gpu)
+        return dict(mounts=disks, temperatures=temps, gpus=gpus, smart=smart_snapshot())
 
     def sample(self):
         now = time.monotonic()
@@ -365,8 +429,13 @@ class Hardware:
             return diff if min(diff)>=0 else None
 
         cores = {}
+        wait = {}
         for row in self.read(self.proc/'stat').splitlines():
             f = row.split()
+            if f and f[0]=='cpu' and len(f)>=9:
+                ticks=delta('host', list(map(int,f[1:9])))
+                if ticks and sum(ticks):
+                    wait={k:round(100*ticks[i]/sum(ticks),2) for k,i in [('steal',7),('iowait',4)]}
             if not f or not re.fullmatch(r'cpu\d+',f[0]) or len(f)<6:
                 continue
             tick = delta(f[0],list(map(int,f[1:9])))
@@ -412,7 +481,109 @@ class Hardware:
         if now>=self.next_inventory:
             self.inventory=self.inventory_sample()
             self.next_inventory=now+30
-        return dict(cores=cores,load=[float(x) for x in self.read(self.proc/'loadavg').split()[:3]],
+        return dict(cores=cores,wait=wait,load=[float(x) for x in self.read(self.proc/'loadavg').split()[:3]],
                     mhz=round(sum(freq)/len(freq)) if freq else None,pressure=pressure,
                     swap=mem.get('SwapTotal',0)/1048576,swap_free=mem.get('SwapFree',0)/1048576,
                     net=net[:64],devices=devices[:96],**self.inventory)
+
+
+def extra_metrics(sample):
+    h=sample.get('hardware') or {}
+    out={}
+    for group,keys in [('net',('rx','tx')),('devices',('read','write','iops','latency','busy'))]:
+        for row in h.get(group,[])[:4]:
+            for key in keys:
+                if row.get(key) is not None:
+                    out[key,row['name']]=row[key]
+    if h.get('load'):
+        out['load','']=h['load'][0]
+    for k,v in h.get('pressure',{}).items():
+        out['cpu_wait' if k=='cpu' else k,'']=v
+    for k,v in h.get('wait',{}).items():
+        out[k,'']=v
+    return out
+
+
+def smart_snapshot(path=Path('/run/servercore-smart.json')):
+    try:
+        info=path.lstat()
+        if (info.st_uid!=0 or not stat.S_ISREG(info.st_mode) or info.st_mode&0o022
+                or info.st_size>65536 or not 0<=time.time()-info.st_mtime<1800):
+            return []
+        rows=json.loads(path.read_text())
+        if isinstance(rows,list):
+            return [r for r in rows[:32] if isinstance(r,dict) and type(r.get('passed')) is bool]
+    except (OSError,ValueError):
+        pass
+    return []
+
+
+class Deviations:
+    """Compare sustained load to the previous five minutes of two-second samples."""
+    def __init__(self):
+        self.rows=collections.deque(maxlen=150)
+        self.count={}
+        self.baseline={}
+        self.active={}
+
+    def update(self,d):
+        import statistics
+        now=d['t']
+        if self.rows and not 0<now-self.rows[-1][0]<=6:
+            self.__init__()
+        vals={k:d[k] for k in ('cpu','ram')}
+        vals.update({k:v for (k,dev),v in extra_metrics(d).items() if k in ('io','steal','memory')})
+        if len(self.rows)>=60 and (not self.baseline or now-self.checked>=20):
+            self.checked=now
+            for key in vals:
+                xs=[r[key] for _,r in self.rows if key in r]
+                if len(xs)>=60:
+                    mid=statistics.median(xs)
+                    mad=statistics.median(abs(x-mid) for x in xs)
+                    self.baseline[key]=(mid,mid+max(20 if key=='cpu' else 8,6*mad))
+        for key,(mid,limit) in self.baseline.items():
+            value=vals.get(key,0)
+            if key in self.active:
+                if value<=self.active[key]['limit']-3:
+                    del self.active[key]
+                    self.count[key]=0
+                else:
+                    self.active[key]['value']=value
+            else:
+                self.count[key]=self.count.get(key,0)+1 if value>=limit else 0
+                if self.count[key]>=6:
+                    self.active[key]=dict(metric=key,value=value,baseline=mid,limit=limit,since=now)
+        self.rows.append((now,vals))
+        return dict(ready=bool(self.baseline),items=[dict(x) for x in self.active.values()])
+
+
+def collect_smart():
+    """Optional one-way export. No device names or arguments from the panel."""
+    import tempfile
+    if os.geteuid()!=0 or not Path('/usr/sbin/smartctl').is_file():
+        raise SystemExit('Requires root and smartmontools')
+    results=[]
+    for node in sorted(Path('/sys/block').iterdir()):
+        if not re.fullmatch(r'(?:sd[a-z]+|nvme[0-9]+n[0-9]+|hd[a-z]+)',node.name):
+            continue
+        if len(results)>=32:
+            break
+        try:
+            cmd=['/usr/sbin/smartctl','-n','standby','-j','-H','-A','/dev/'+node.name]
+            data=json.loads(subprocess.run(cmd,capture_output=True,timeout=5).stdout)
+            ok=data.get('smart_status',{}).get('passed')
+            if type(ok) is bool:
+                results.append(dict(name=node.name,passed=ok,temp=data.get('temperature',{}).get('current'),
+                                    wear=data.get('nvme_smart_health_information_log',{}).get('percentage_used')))
+        except (OSError,ValueError,subprocess.TimeoutExpired):
+            continue
+    with tempfile.NamedTemporaryFile(mode='w',dir='/run',delete=False) as handle:
+        json.dump(results,handle)
+        os.fchmod(handle.fileno(),0o644)
+    os.replace(handle.name,'/run/servercore-smart.json')
+
+
+if __name__=='__main__':
+    import sys
+    if sys.argv[1:]==['--smart-snapshot']:
+        collect_smart()
