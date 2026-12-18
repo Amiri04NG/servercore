@@ -49,6 +49,8 @@ def run(count):
                 cpu_errors.append(abs(server.current['cpu']-cpu))
                 ram_errors.append(abs(server.current['ram']-ram))
             total,idle=new,idle_new
+            if i%30==0:
+                print(json.dumps(dict(samples=i,valid=len(cpu_errors),elapsed=round(time.monotonic()-start),peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)),file=sys.stderr,flush=True)
         server.v2.flush()
         elapsed=time.monotonic()-start
         result=dict(requested=count,valid=len(cpu_errors),seconds=round(elapsed,2),

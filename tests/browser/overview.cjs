@@ -32,6 +32,11 @@ async function main(){
    await page.waitForSelector('.dial')
    for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:900})
+    if(process.env.CAPTURE && theme==="dark" && (width===390 || (width===1440 && lang==="en"))){
+     await page.evaluate(()=>document.fonts.ready)
+     await page.waitForTimeout(500)
+     await page.screenshot({path:`shots/${lang}-${width}.jpg`,quality:88,animations:"disabled"})
+    }
     const result=await page.evaluate(()=>({
      lang:document.documentElement.lang,light:document.documentElement.classList.contains('light'),
      overflow:document.documentElement.scrollWidth-innerWidth,

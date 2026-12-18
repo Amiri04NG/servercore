@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   checks:
     runs-on: ${{ matrix.os }}
@@ -34,9 +37,59 @@ jobs:
           npm install --no-save --ignore-scripts --no-package-lock @napi-rs/canvas@0.1.100 playwright-core@1.55.0
           node --test tests/*.cjs
       - name: Check responsive overview in Chrome
-        run: node tests/browser/overview.cjs
+        run: mkdir shots && CAPTURE=1 node tests/browser/overview.cjs
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-24.04'
+        with:
+          name: dashboard-shots
+          path: shots/*.jpg
+          if-no-files-found: error
       - name: Check SSL and password screens
         run: node tests/browser/settings.cjs
       - name: Accelerated storage replay
         if: matrix.os == 'ubuntu-24.04'
         run: python3 tools/retention_check.py
+  lifecycle:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'debian:13', 'ubuntu:22.04', 'ubuntu:24.04']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exercise install layout, removal and reinstall in isolation
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src '${{ matrix.image }}' bash -ec '
+            apt-get update -qq
+            apt-get install -y -qq python3 git >/dev/null
+            for suite in reinstall removal menu_update; do
+              python3 -B -m unittest discover -s tests -p "test_${suite}.py" -v
+            done'
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv /tmp/audit
+          /tmp/audit/bin/pip install -q bandit==1.8.6
+          /tmp/audit/bin/bandit -lll -ii server.py features.py monitor.py admin.py upgrade.py
+      - run: shellcheck -S error install.sh uninstall.sh servercore
+  idle:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[idle-benchmark]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tools/idle_bench.py | tee results.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: idle-results
+          path: results.txt
