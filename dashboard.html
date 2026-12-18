@@ -1142,7 +1142,7 @@ function updates(u){
  const checked=b.checked?new Date(b.checked*1000).toLocaleString(fa?'fa-IR':'en-GB'):'—'
  const signed=r.available?card(t('Signed release','نسخهٔ امضاشده'),
   line(t('Version','نسخه'),esc(r.tag))+
-  (u.trusted?button('install',t('Back up and install','پشتیبان‌گیری و نصب'),'primary'):
+  (u.trusted?button('install',t('Install update','نصب به‌روزرسانی'),'primary'):
    line(t('Installation','نصب'),t('Signing key required','نیازمند کلید امضا')))):''
  return card('ServerCore',
   `<div role="status" class="version-state ${b.error?'error':''}">${esc(mainMessage(b))}</div>`+

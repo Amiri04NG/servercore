@@ -7,14 +7,12 @@ import stat
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 import admin
 from monitor import newer
 
 APP = admin.APP_DIR if admin.BUNDLED else Path('/opt/servercore')
-BACKUPS = APP.parent/('backups-'+admin.INSTANCE) if admin.BUNDLED else Path('/var/backups')
 SIGNERS = Path('/etc/servercore/release-signers')
 STATUS = Path('/run/servercore-update.status')
 REMOTE = 'https://github.com/Amiri04NG/servercore.git'
@@ -72,12 +70,21 @@ def stage(tag,folder):
             compile((folder/name).read_bytes(),name,'exec')
 
 
-def deploy(source):
-    for name in FILES:
-        with tempfile.NamedTemporaryFile(dir=APP,delete=False) as f:
-            f.write((source/name).read_bytes())
-            os.fchmod(f.fileno(),0o644)
-        os.replace(f.name,APP/name)
+def originals(paths):
+    # Only keep rollback data in process memory until the health check finishes.
+    saved = {}
+    for path in paths:
+        mode = path.lstat().st_mode
+        if not stat.S_ISREG(mode):
+            raise ValueError('Unexpected update destination')
+        saved[path] = (path.read_bytes(), stat.S_IMODE(mode))
+    return saved
+
+
+def restore(saved):
+    for path, (data, mode) in saved.items():
+        replace_file(path, data, mode)
+    restart()
 
 
 def restart():
@@ -91,18 +98,16 @@ def main(tag):
     with tempfile.TemporaryDirectory() as work:
         source = Path(work)
         stage(tag,source)
-        backup = BACKUPS/('servercore-'+str(time.time_ns()))
-        backup.mkdir(mode=0o700,parents=True)
-        for name in FILES:
-            shutil.copyfile(APP/name,backup/name)
+        saved = originals(APP/name for name in FILES)
+        status('Installing '+tag)
         try:
-            status('Installing '+tag)
-            deploy(source)
+            for name in FILES:
+                replace_file(APP/name, (source/name).read_bytes(), 0o644)
             restart()
-        except Exception:
-            status('Rolling back')
-            deploy(backup)
-            restart()
+        except BaseException as error:
+            restore(saved)
+            if not isinstance(error, Exception):
+                raise
             status('Rolled back')
             return 1
         status('Installed '+tag)
@@ -182,14 +187,7 @@ def branch_update():
         return 0
     if admin.state().get('pending'):
         raise ValueError('Confirm pending panel settings first')
-    backup=BACKUPS/('servercore-main-'+str(time.time_ns()))
-    backup.mkdir(mode=0o700,parents=True)
-    print('Backup: '+str(backup),flush=True)
-    copies={}
-    for path in updates:
-        saved=backup/('ServerCore.cli' if path==MENU else path.name)
-        shutil.copy2(path,saved)
-        copies[path]=saved
+    saved=originals(updates)
     try:
         for path,data in updates.items():
             replace_file(path,data,0o755 if path in (MENU,APP/'servercore') else 0o644)
@@ -197,9 +195,7 @@ def branch_update():
         git('update-ref',APPLIED,target,previous or '0'*40)
     except BaseException:
         print('Update failed. Restoring previous files...',flush=True)
-        for path,saved in copies.items():
-            replace_file(path,saved.read_bytes(),stat.S_IMODE(saved.stat().st_mode))
-        restart()
+        restore(saved)
         print('Restored and verified previous panel.')
         raise
     print('Update successful · '+target[:12]+' · HTTPS OK')

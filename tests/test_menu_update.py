@@ -35,13 +35,16 @@ class MenuUpdate(unittest.TestCase):
             with (repo/name).open('a') as f:
                 f.write('# updated\n')
         git('commit','-qam','Next')
-        for key,value in dict(APP=self.app,REMOTE=str(repo),MENU=self.menu,BACKUPS=root/'backups').items():
+        for key,value in dict(APP=self.app,REMOTE=str(repo),MENU=self.menu).items():
             ctx=patch.object(upgrade,key,value)
             ctx.start()
             self.addCleanup(ctx.stop)
         ctx=patch.object(upgrade.admin,'state',return_value={})
         ctx.start()
         self.addCleanup(ctx.stop)
+
+    def tearDown(self):
+        self.assertEqual({p.name for p in self.app.parent.iterdir()}, {'repo','app','ServerCore'})
 
     def test_apply_and_repeat(self):
         with patch('builtins.input',return_value='y'),patch.object(upgrade,'restart') as restart:

@@ -131,13 +131,26 @@ class Monitoring(unittest.TestCase):
         with self.assertRaises(ValueError):
             upgrade.validate('not-a-tag')
 
+    def test_signed_update_leaves_no_backup(self):
+        for name in upgrade.FILES:
+            (self.root/name).write_text('old')
+        def stage(tag,folder):
+            for name in upgrade.FILES:
+                (folder/name).write_text('new')
+        before=set(self.root.iterdir())
+        with patch.object(upgrade,'APP',self.root),patch.object(upgrade,'validate'),patch.object(upgrade,'stage',stage),patch.object(upgrade,'status'),patch.object(upgrade,'restart'):
+            self.assertEqual(upgrade.main('2.0.1'),0)
+        self.assertEqual(set(self.root.iterdir()),before)
+        for name in upgrade.FILES:
+            self.assertEqual((self.root/name).read_text(),'new')
+
     def test_rollback(self):
         for name in upgrade.FILES:
             (self.root/name).write_text('old')
         def stage(tag,folder):
             for name in upgrade.FILES:
                 (folder/name).write_text('new')
-        with patch.object(upgrade,'APP',self.root),patch.object(upgrade,'BACKUPS',self.root),patch.object(upgrade,'validate'),patch.object(upgrade,'stage',stage),patch.object(upgrade,'status'),patch.object(upgrade,'restart',side_effect=[RuntimeError(),None]) as restart:
+        with patch.object(upgrade,'APP',self.root),patch.object(upgrade,'validate'),patch.object(upgrade,'stage',stage),patch.object(upgrade,'status'),patch.object(upgrade,'restart',side_effect=[RuntimeError(),None]) as restart:
             self.assertEqual(upgrade.main('2.0.1'),1)
             self.assertEqual(restart.call_count,2)
             for name in upgrade.FILES:

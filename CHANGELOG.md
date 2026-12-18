@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.9
+
+Terminal and web updates no longer save backup files on disk. Previous code stays in memory during the HTTPS check for automatic recovery. Existing backups are unchanged.
+
 ## 2.2.8
 
 Keep notification request size and JSON object checks active under optimized Python. Add cross-distribution installation tests, reproducible idle benchmarks and signed release checks.

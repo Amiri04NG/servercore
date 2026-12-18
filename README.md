@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.2.8` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.2.9` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 Open **Explore** for device history, P95, previous averages and CSV. **Hardware** shows pressure, mounts and supported sensors. See [monitoring notes](V2.md#monitoring-in-227) for retention, alert rules and optional SMART checks.
@@ -39,7 +39,7 @@ The Live legend uses the current sample. Longer ranges show averages. CPU percen
 
 Already running V2 with the new terminal menu? Run `sudo ServerCore`, choose **1 — Update**, review the commit and changed files, then press Enter at `[Y/n]` to install or type `n` to cancel. Older menus showing `[y/N]` require `y` for this update. The panel restarts when runtime files change. Sign in again after the update.
 
-- **Option 1** fetches GitHub `main` over HTTPS without verifying a release signature. It backs up changed files, checks local HTTPS and attempts rollback if the check fails.
+- **Option 1** fetches GitHub `main` over HTTPS without verifying a release signature. Since 2.2.9 the updater keeps previous files in memory only until local HTTPS passes. It creates no backup directory. An older updater may save one last backup during the transition.
 - **Option 8 and web updates** require a signed release and a trusted key. See [update channels and limits](V2.md). Changes to the installer, dependencies and systemd units require separate deployment.
 
 Source archives create a local Git history. Use the signed release channel on those installations. The main updater requires a checkout with shared upstream history.
@@ -116,13 +116,13 @@ sudo servercore
 
 | Option | Action |
 |---|---|
-| 1. Update | Back up and update an existing installation |
+| 1. Update | Update the panel and verify HTTPS |
 | 2. Login Information | Show the panel URL and port |
 | 3. Change Password | Set a new panel password |
 | 4. SSL Manager | Renew SSL or change the panel domain |
 | 5. Change Panel Port | Change the HTTPS listening port |
 | 6. Change Security Path | Change the private URL path |
-| 7. Uninstall ServerCore | Permanently remove the panel, credentials, history and automatic backups |
+| 7. Uninstall ServerCore | Permanently remove the panel, credentials, history and legacy automatic backups |
 | 8. Signed Release | Install a verified release tag |
 | 0. Exit | Close the menu |
 
@@ -141,7 +141,7 @@ Developer Telegram: [@Amiri04Bot](https://t.me/Amiri04Bot)
 
 ## Security notes
 
-- Fresh installations use `/opt/ServerCore` for the application, private state, automatic backups and a separate ACME directory per installation. Older installations retain their original paths during updates.
+- Fresh installations use `/opt/ServerCore` for the application, private state and a separate ACME directory per installation. Older installations retain their original paths during updates.
 - Use menu option 7 to uninstall. Removing the directory manually leaves system registrations in place. Shared certificates, unrelated files and shared services are preserved. An old ACME directory no longer blocks installation.
 - Private runtime state and login information are stored in /opt/ServerCore/state.
 - The password verifier uses mode 0600. The menu cannot recover the password.
@@ -165,7 +165,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.2.8**
+**ServerCore · v2.2.9**
 
 Built to make Linux server monitoring and management simpler.
 
