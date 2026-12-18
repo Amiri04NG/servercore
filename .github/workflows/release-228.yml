@@ -1,0 +1,58 @@
+name: Publish ServerCore 2.2.8
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-228.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'Amiri04NG/servercore' && github.event.before == '70ef5fc301a3789bfc63034454498dc39cf84e33'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 70ef5fc301a3789bfc63034454498dc39cf84e33
+      - name: Verify tested revision and sign a single release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit=70ef5fc301a3789bfc63034454498dc39cf84e33
+          [[ $(git rev-parse HEAD) == "$commit" && $(cat VERSION) == 2.2.8 ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50277064459" | jq -e --arg sha "$commit" '.head_sha==$sha and .conclusion=="success" and .head_branch=="main" and .event=="push"'
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          git archive --prefix=ServerCore-2.2.8/ --format=tar.gz HEAD > ServerCore-2.2.8.tar.gz
+          sha256sum ServerCore-2.2.8.tar.gz >SHA256SUMS
+          ssh-keygen -q -t ed25519 -N '' -C ServerCore-v2.2.8-build -f "$dir/key"
+          echo "servercore $(cat "$dir/key.pub")" >release-signers-v2.2.8
+          ssh-keygen -lf "$dir/key.pub"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -c gpg.format=ssh -c user.signingkey="$dir/key" tag -s v2.2.8 "$commit" -m 'ServerCore 2.2.8 | single-release CI signature'
+          ssh-keygen -Y sign -f "$dir/key" -n file SHA256SUMS
+          rm "$dir/key"
+          git -c gpg.ssh.allowedSignersFile="$PWD/release-signers-v2.2.8" verify-tag v2.2.8
+          ssh-keygen -Y verify -f release-signers-v2.2.8 -I servercore -n file -s SHA256SUMS.sig <SHA256SUMS
+          cat >"$dir/notes" <<'NOTES'
+          ## ServerCore 2.2.8
+
+          - Notification requests retain size and JSON checks under optimized Python.
+          - Updated English and Persian guides with mobile and desktop screenshots.
+          - Two offline installation and removal cycles on Ubuntu 22.04/24.04 and Debian 12/13 using Apache and a local TLS fixture.
+
+          [Validation results](https://github.com/Amiri04NG/servercore/actions/runs/50277064459) include 81 Python and 20 Node tests. The 24-hour sampling test was still pending at publication. Public ACME issuance was outside the container tests.
+
+          **Updates** — Existing main installations can use ServerCore menu option 1 after reviewing the commit. This channel does not verify signatures. Web updates and option 8 require a locally trusted signer.
+
+          **Signature** — The tag and SHA256SUMS were signed by a one-time GitHub Actions build key for this release. It is not a personal maintainer signature. Verify the fingerprint through an independent trusted channel before trusting the attached signer. Do not overwrite your existing trust list.
+          NOTES
+          git push origin refs/tags/v2.2.8
+          gh release create v2.2.8 --verify-tag --latest --title 'ServerCore 2.2.8' --notes-file "$dir/notes" ServerCore-2.2.8.tar.gz SHA256SUMS SHA256SUMS.sig release-signers-v2.2.8
+          gh release view v2.2.8 --json url,isDraft,isPrerelease,assets --jq '[.url,.isDraft,.isPrerelease,(.assets|length)]'
