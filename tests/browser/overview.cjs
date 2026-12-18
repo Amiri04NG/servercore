@@ -1,0 +1,59 @@
+// Run against synthetic data only. No panel or external network needed.
+const {chromium}=require('playwright-core')
+const assert=require('node:assert/strict')
+const html=require('node:fs').readFileSync('dashboard.html','utf8')
+const history=Array.from({length:60},(_,i)=>({t:3600-i*2,cpu:40+20*Math.sin(i),ram:68,disk:50})).reverse()
+const status={...history.at(-1),history,age:1,cores:4,uptime:18000,hostname:'sample-host',os:'Ubuntu 24.04 LTS',country:'DE',
+ ram_total:4,ram_used:2.72,disk_total:80,disk_used:40,disk_free:40,hardware:{model:'Virtual Processor',available:1.28,
+ cores:{0:34,1:54,2:40,3:32},load:[1,2,1],pressure:{cpu:2,memory:0,io:0},wait:{steal:0},
+ net:[{name:'eth0',rx:120000,tx:42000,received:1e9,sent:2e9,errors:0,drops:0}],
+ devices:[{name:'sda',read:1000,write:250000,iops:20,latency:1,busy:15}]}}
+async function main(){
+ const browser=await chromium.launch({channel:'chrome',headless:true})
+ try{
+  const page=await browser.newPage()
+  const errors=[]
+  page.on('pageerror',err=>errors.push(err.message))
+  await page.route('**/*',route=>{
+   const url=new URL(route.request().url())
+   if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:html})
+   const json=url.pathname.endsWith('/status')?status:url.pathname.endsWith('/preferences')?
+    {prefs:{cpu_limit:85,ram_limit:90,disk_limit:90}}:url.pathname.endsWith('/explore')?
+    {stats:{},points:[]}:{branch:{checked:1,available:false},release:{available:false}}
+   return route.fulfill({json})
+  })
+  await page.goto('https://monitor.test/')
+  for(const lang of ['fa','en'])for(const theme of ['dark','light']){
+   await page.evaluate(([lang,theme])=>{
+    localStorage.setItem('sc-lang',lang)
+    localStorage.setItem('sc-v2-theme',theme)
+   },[lang,theme])
+   await page.reload()
+   await page.waitForSelector('.dial')
+   for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:900})
+    const result=await page.evaluate(()=>({
+     lang:document.documentElement.lang,light:document.documentElement.classList.contains('light'),
+     overflow:document.documentElement.scrollWidth-innerWidth,
+     dials:document.querySelectorAll('.dial strong').length,
+     clipped:[...document.querySelectorAll('.dial strong,.pressure button,.metric')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className)
+    }))
+    console.log(lang,theme,width,result)
+    assert.deepEqual(result,{lang,light:theme==='light',overflow:0,dials:3,clipped:[]})
+   }
+  }
+  await page.setViewportSize({width:390,height:900})
+  await page.click('[data-do="layout"]')
+  await page.uncheck('[data-panel="traffic"]')
+  await page.click('[data-do="save-panels"]')
+  await page.waitForSelector('.flow',{state:'detached'})
+  await page.reload()
+  await page.waitForSelector('.dial')
+  assert.equal(await page.locator('.flow').count(),0)
+  await page.click('[data-do="inspect-memory"]')
+  await page.waitForSelector('#metric-select')
+  assert.equal(await page.locator('#metric-select option:checked').innerText(),'RAM PSI')
+  assert.deepEqual(errors,[])
+ }finally{await browser.close()}
+}
+main().catch(e=>{console.error(e);process.exitCode=1})

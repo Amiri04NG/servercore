@@ -28,5 +28,7 @@ jobs:
           node-version: "22"
       - name: Run dashboard tests
         run: |
-          npm install --no-save --ignore-scripts --no-package-lock @napi-rs/canvas@0.1.100
+          npm install --no-save --ignore-scripts --no-package-lock @napi-rs/canvas@0.1.100 playwright-core@1.55.0
           node --test tests/*.cjs
+      - name: Check responsive overview in Chrome
+        run: node tests/browser/overview.cjs

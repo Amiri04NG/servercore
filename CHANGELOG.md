@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.3
+
+Redesigned overview with usage dials, one-minute peaks, direct pressure history and per-browser selection of live panels.
+
 ## 2.2.2
 
 Save your password before updating. Menu option 2 now shows only the address. Scoped TLS renewal for new installs, restart-safe minute aggregation, missing sensor handling, hardware details, threshold indicators and direct chart navigation.

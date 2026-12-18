@@ -400,6 +400,75 @@ html.focus #view{max-width:none}
  .grid .metric .gauge{margin:6px 0}
  .grid .metric h3:after{display:none}
 }
+/* Overview */
+#view:has(.instruments){gap:14px}
+#view .hostline{position:relative;overflow:hidden;padding:18px 22px;background:radial-gradient(ellipse at 85% -25%,color-mix(in srgb,var(--blue) 16%,transparent),transparent 60%),var(--card);border-inline-start:3px solid var(--green)}
+.hostline .machine{justify-content:flex-start;column-gap:18px}
+.machine bdi:first-child{color:var(--text);font-weight:600}
+#view .scope{padding:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;gap:4px}
+#view .scope button{border:0;min-height:40px;padding:7px 17px;border-radius:10px;font-weight:600}
+#view .scope .selected{background:var(--soft);color:var(--green)}
+.scope .layout{margin-inline-start:auto;color:var(--muted)}
+#view .scope .wide{margin:0}
+#view .signal{background:transparent;padding:0 6px;border:0}
+#view .signal.attention{background:var(--warn);padding:8px 14px}
+#view .instruments{gap:14px}
+#view .instruments .metric{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"name dial" "cap dial" "spark dial" "peak dial";align-items:center;gap:6px;padding:18px;--needle:var(--accent);border-radius:18px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 8%,var(--card)),var(--card) 70%);min-width:0}
+#view .instruments .over{--needle:var(--bad);border-color:var(--bad)}
+.instruments h3{grid-area:name;font-size:16px;justify-content:flex-start}
+.instruments .metric h3:after{display:none}
+.capacity{grid-area:cap;font-size:12px;overflow-wrap:anywhere}
+.mini{grid-area:spark;min-width:0;height:35px}
+.mini svg{width:100%;height:100%}
+.peak{grid-area:peak;display:flex;flex-wrap:wrap;justify-content:space-between;font-size:12px;color:var(--muted);gap:3px}
+.peak bdi{color:var(--text)}
+.dial{grid-area:dial;position:relative;max-width:164px;width:100%;justify-self:center;container-type:inline-size}
+.dial svg{width:100%;fill:none;stroke-width:7;stroke-linecap:round}
+#view .dial strong{position:absolute;inset:23% 0 0;display:grid;grid-auto-flow:column;place-content:center;font-size:22cqi;letter-spacing:-.04em;margin:0;font-weight:650;color:var(--text)}
+.dial strong em{font-size:.6em;align-self:center;font-style:normal;color:var(--needle);margin-left:2px}
+.pressure{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:14px;background:var(--card);border:1px solid var(--line);padding:6px}
+.pressure button{border-radius:8px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;padding:10px 16px}
+.pressure span{font-size:13px;color:var(--muted)}
+.pressure bdi{font-size:15px;font-weight:650}
+#view .wall .history-card{min-width:0}
+#view .wall .flow{min-width:0}
+#view .instruments .drill:hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+#view .instruments .drill:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+@media(max-width:1140px){
+ #view .instruments .metric{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "dial" "cap" "spark" "peak";text-align:center;gap:4px;padding:12px}
+ .dial{max-width:124px}
+ .instruments h3,.peak{justify-content:center;gap:6px}
+ .pressure button{flex-direction:column;justify-content:center;padding:6px}
+}
+@media(max-width:780px){
+ #view .hostline{padding:12px;gap:8px}
+ #view .hostpart{gap:6px}
+ #view .hostpart>*{margin:0;padding:0;border:0;font-size:11px}
+ #view .hostpart .online{padding:3px 8px;gap:5px}
+ #view .machine{font-size:11px;padding-top:6px;gap:3px 10px}
+ #view:has(.instruments){gap:9px}
+ #view .instruments{gap:7px}
+ #view .instruments .metric{padding:10px 6px;gap:4px;border-radius:14px}
+ #view .instruments h3{font-size:13px;gap:5px}
+ #view .instruments .capacity{font-size:10px;line-height:1.35;min-height:2.7em;display:grid;align-content:center}
+ .mini{height:25px}
+ .peak{font-size:10px;gap:0 4px;line-height:1.4}
+ .pressure{padding:3px}
+ .pressure button{gap:1px;padding:5px 1px}
+ .pressure span{font-size:10px}
+ .pressure bdi{font-size:13px}
+ #view .scope{gap:1px;padding:2px}
+ #view .scope button{padding:5px 3px;flex:auto;font-size:12px}
+ #view .scope .wide,#view .scope .layout{flex:0 0 32px;width:32px;font-size:17px}
+}
+@media(max-width:365px){
+ #view .scope button{font-size:11px;padding:4px 1px}
+ #view .scope .wide,#view .scope .layout{flex-basis:26px;width:26px}
+ #view .instruments{gap:4px}
+ .pressure{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pressure button{flex-direction:row;gap:6px}
+ .peak{flex-direction:column}
+}
 </style></head>
 <body><header></header><aside></aside><main><div id="view"></div></main>
 <div id="toast" role="status" hidden></div><dialog id="sheet"></dialog>
@@ -501,15 +570,54 @@ function frame(){
 }
 const heading=()=>page==='home'?t('Overview','نمای کلی'):titles()[routes.indexOf(page)]
 function spark(key,color){
- const data=series.slice(-50).map(r=>r[key])
+ const recent=series.slice(-30)
+ const start=recent.findLastIndex((r,i)=>i>0&&r.t-recent[i-1].t>6)
+ const data=recent.slice(Math.max(start,0)).map(r=>r[key])
  if(data.length<2)return ''
  const low=Math.min(...data),span=Math.max(4,Math.max(...data)-low)
  const pts=data.map((n,i)=>`${i*160/(data.length-1)},${26-32*(n-(Math.max(...data)+low)/2)/span}`).join(' ')
  return `<svg viewBox="0 0 160 52" preserveAspectRatio="none"><defs><linearGradient id="spark-${key}" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".26"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><polygon points="0,52 ${pts} 160,52" fill="url(#spark-${key})"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`
 }
+const panels=['history','traffic','cores','processes']
+const panelNames=()=>[t('Resource history','تاریخچه مصرف'),t('Network & disk I/O','شبکه و دیسک'),t('CPU cores','هسته‌های پردازنده'),t('Top processes','پردازش‌های پرمصرف')]
+const omitted=new Set()
+try{
+ const saved=JSON.parse(localStorage.getItem('sc-hidden-panels')||'[]')
+ if(Array.isArray(saved))for(const id of panels)if(saved.includes(id))omitted.add(id)
+}catch{}
+function panelPicker(){
+ dialog('<h2>'+t('Customize overview','چیدمان نمای کلی')+'</h2>'+panels.map((id,i)=>`<label class="split info">${panelNames()[i]}<input type="checkbox" data-panel="${id}" ${omitted.has(id)?'':'checked'}></label>`).join('')+button('save-panels',t('Apply','اعمال'),'primary'))
+}
 function metrics(){
- const sub=[d.cores+' vCPU',fmt(d.ram_used)+' / '+fmt(d.ram_total)+' GiB',fmt(d.disk_used)+' / '+fmt(d.disk_total)+' GiB']
- return `<div class="grid">${keys.map((k,i)=>`<div class="card metric ${d[k]>=limits[k+'_limit']?'over':''}" style="--accent:${colors[i]}"><h3 class="row">${icon(k)}${names()[i]}</h3><strong dir="ltr" style="text-align:${fa?'right':'left'}">${fmt(d[k])}%</strong><small dir="ltr">${sub[i]}</small><span class="gauge" dir="ltr"><i style="width:${d[k]}%"></i><b style="left:${limits[k+'_limit']}%"></b></span>${spark(k,colors[i])}<button class="drill" data-do="drill-${k}" aria-label="${t('Explore','تحلیل')} ${names()[i]} · ${t('Threshold','آستانه')} ${limits[k+'_limit']}%" title="${t('Explore','تحلیل')} · ${t('Threshold','آستانه')} ${limits[k+'_limit']}%"></button></div>`).join('')}</div>`
+ const sub=[d.cores?d.cores+' vCPU':'—',size(d.hardware?.available??(Number.isFinite(d.ram_total-d.ram_used)?d.ram_total-d.ram_used:null))+' '+t('available','در دسترس'),size(d.disk_free)+' '+t('free','آزاد')]
+ return `<div class="grid instruments">${keys.map((k,i)=>{
+  const limit=limits[k+'_limit'],value=d[k],over=value>=limit
+  const samples=series.filter(p=>p.t>d.t-60&&p.t<=d.t&&Number.isFinite(p[k]))
+  const peak=samples.length?fmt(Math.max(...samples.map(p=>p[k])),1)+'%':'—'
+  const label=names()[i]+' · '+t('Threshold','آستانه')+' '+limit+'%'
+  return `<article class="card metric ${over?'over':''}" style="--accent:${colors[i]}">
+   <h3 class="row">${icon(k,18)}${names()[i]}</h3>
+   <div class="dial"><svg viewBox="0 0 124 100" aria-hidden="true">
+   <path d="M22 88 A52 52 0 1 1 102 88" pathLength="100" stroke="var(--line)"/>
+   <path d="M22 88 A52 52 0 1 1 102 88" pathLength="100" stroke="var(--needle)" stroke-dasharray="${value} 100"/>
+   <path d="M62 1 V14" stroke="var(--paper)" stroke-width="2" transform="rotate(${(limit-50)*2.595} 62 54.77)"/>
+   </svg><strong dir="ltr">${fmt(value)}<em>%</em></strong></div>
+   <small class="capacity" dir="auto">${sub[i]}</small>
+   <div class="mini">${spark(k,colors[i])}</div>
+   <div class="peak">${t('1m peak','اوج ۱ دقیقه')} <bdi>${peak}</bdi></div>
+   <button class="drill" data-do="drill-${k}" aria-label="${t('Explore','تحلیل')} ${label}" title="${label}"></button>
+   </article>`
+ }).join('')}</div>`
+}
+function pressureStrip(){
+ const h=d.hardware||{}
+ const readings=[['steal','CPU steal',h.wait?.steal],['cpu_wait',t('CPU pressure','فشار پردازنده'),h.pressure?.cpu],['memory',t('RAM pressure','فشار حافظه'),h.pressure?.memory],['io',t('I/O pressure','فشار دیسک'),h.pressure?.io]]
+ return '<section class="pressure">'+readings.map(([id,label,n])=>`<button data-do="inspect-${id}" title="${label}"><span>${label}</span><bdi>${Number.isFinite(n)?fmt(n,2)+'%':'—'}</bdi></button>`).join('')+'</section>'
+}
+function livePanels(){
+ const has=id=>!omitted.has(id)
+ const plots=(has('history')?chart():'')+(has('traffic')?hardware():'')
+ return (has('history')&&has('traffic')&&d.hardware?'<div class="wall">'+plots+'</div>':plots)+(has('cores')?cpuStrip():'')+(has('processes')?processes():'')
 }
 function tabs(items,current,prefix){
  return `<div class="tabs ${prefix==='range-'?'ranges':''}" dir="ltr">${items.map(([id,n])=>button(prefix+id,n,current===id?'active':'')).join('')}</div>`
@@ -666,7 +774,7 @@ function transfer(kind){
  const data=streams[kind]
  if(chosen[kind]!==r.name||d.t-data.at(-1)?.time>6||d.t<data.at(-1)?.time)data.length=0
  chosen[kind]=r.name
- if(pair[0]!=null&&data.at(-1)?.time!==d.t)data.push({time:d.t,pair})
+ if(!pair.every(Number.isFinite))data.length=0;else if(data.at(-1)?.time!==d.t)data.push({time:d.t,pair})
  while(data.length&&d.t-data[0].time>60)data.shift()
  const max=Math.max(1,...data.flatMap(x=>x.pair))
  const graph=ink.map((c,i)=>{
@@ -674,7 +782,7 @@ function transfer(kind){
   if(!pts.length)return ''
   return `<polyline points="${pts.join(' ')}" fill="none" stroke="${c}" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><circle cx="360" cy="${pts.at(-1)[1]}" r="3" fill="${c}"/>`
  }).join('')
- const details=net?[[t('Received','کل دریافت'),size(r.received/2**30)],[t('Sent','کل ارسال'),size(r.sent/2**30)],[t('Errors / drops','خطا / حذف'),r.errors+' / '+r.drops]]:[['IOPS',fmt(r.iops)],[t('Latency','تأخیر'),r.latency==null?'—':fmt(r.latency,2)+' ms'],[t('Busy','مشغول'),r.busy==null?'—':fmt(r.busy)+'%']]
+ const details=net?[[t('Received','کل دریافت'),size(r.received==null?null:r.received/2**30)],[t('Sent','کل ارسال'),size(r.sent==null?null:r.sent/2**30)],[t('Errors / drops','خطا / حذف'),(r.errors??'—')+' / '+(r.drops??'—')]]:[['IOPS',fmt(r.iops)],[t('Latency','تأخیر'),r.latency==null?'—':fmt(r.latency,2)+' ms'],[t('Busy','مشغول'),r.busy==null?'—':fmt(r.busy)+'%']]
  return `<section class="card flow"><div class="split"><h2>${title}</h2>${button('pick-'+kind,'<bdi>'+esc(r.name)+'</bdi>'+icon('down',14),'device')}</div>
  <div class="pair">${labels.map((v,i)=>`<div><small style="color:${ink[i]}">${i?'↑':'↓'} ${v}</small><strong dir="ltr">${rate(pair[i])}</strong></div>`).join('')}</div>
  <svg class="wave" viewBox="0 0 360 52" preserveAspectRatio="none" aria-label="${t('Live rates, up to 60 seconds','نرخ زنده، حداکثر ۶۰ ثانیه')}"><path d="M0 5H360 M0 26H360 M0 48H360" stroke="var(--line)" stroke-dasharray="3 4"/>${graph}</svg>
@@ -699,11 +807,11 @@ const sections=()=>[['pulse',t('Live','زنده')],['analysis',t('Explore','تح
 function insightBar(){
  const a=d.deviations||{},changes=a.items||[]
  const smart=(d.hardware?.smart||[]).filter(x=>!x.passed)
- const label=changes.length?t('Sustained change','تغییر پایدار'):a.unknown?.length?t('Missing readings','دادهٔ ناقص')+' · '+esc(a.unknown.join(', ')):a.ready?t('No unusual rise detected','افزایش غیرعادی دیده نشد'):t('Learning baseline','در حال یادگیری الگوی مصرف')
+ const label=d.age>=6?t('Delayed readings','داده‌ها با تأخیر می‌رسند'):changes.length?t('Sustained change','تغییر پایدار'):a.unknown?.length?t('Missing readings','دادهٔ ناقص')+' · '+esc(a.unknown.join(', ')):a.ready?t('No unusual rise detected','افزایش غیرعادی دیده نشد'):t('Learning baseline','در حال یادگیری الگوی مصرف')
  const notices=changes.map(x=>`<div class="split"><bdi>${esc(x.metric.toUpperCase())}</bdi><bdi dir="ltr">${fmt(x.baseline)}% → ${fmt(x.value)}%</bdi></div>`).join('')
- return `<div class="scope">${sections().map(([k,v])=>button('pane-'+k,v,k===pane?'selected':'')).join('')}<button class="wide" data-do="wide" aria-label="${t('Focus mode','حالت تمرکز')}" title="${t('Focus mode','حالت تمرکز')}">${wide?'↙':'⛶'}</button></div>
+ return `<div class="scope">${sections().map(([k,v])=>button('pane-'+k,v,k===pane?'selected':'')).join('')}${pane==='pulse'?`<button class="layout" data-do="layout" aria-label="${t('Customize overview','چیدمان نمای کلی')}" title="${t('Customize overview','چیدمان نمای کلی')}">${icon('gear',18)}</button>`:''}<button class="wide" data-do="wide" aria-label="${t('Focus mode','حالت تمرکز')}" title="${t('Focus mode','حالت تمرکز')}">${wide?'↙':'⛶'}</button></div>
  ${smart.length?button('pane-equipment','SMART · '+t('Health check failed','خطای سلامت دیسک')+' '+smart.map(x=>esc(x.name)).join(', '),'alert'):''}
- ${pane==='pulse'||changes.length?`<section class="signal ${changes.length?'attention':''}"><div class="split"><span class="row"><svg width="25" height="22" viewBox="0 0 28 20"><path d="M1 10H7L11 2L16 18L20 10H27" fill="none" stroke="currentColor" stroke-width="2"/></svg>${label}</span>${button('explain',t('How it works','روش تشخیص'),'help')}</div>${notices}</section>`:''}`
+ ${pane==='pulse'||changes.length?`<section class="signal ${changes.length||d.age>=6||a.unknown?.length?'attention':''}"><div class="split"><span class="row"><svg width="25" height="22" viewBox="0 0 28 20"><path d="M1 10H7L11 2L16 18L20 10H27" fill="none" stroke="currentColor" stroke-width="2"/></svg>${label}</span>${button('explain',t('How it works','روش تشخیص'),'help')}</div>${notices}</section>`:''}`
 }
 function metricOptions(){
  const h=d.hardware||{}
@@ -774,7 +882,7 @@ function overview(){
  ${metrics()}${alert?`<a href="#storage" class="alert">${icon('warn',26)}${alert}<span class="cta"><b>${t('View storage','بررسی فضا')}</b>${icon('arrow',18)}</span></a>`:''}
  ${high.length?`<a class="alert" href="#history">${t('High usage','مصرف بالا')} · ${high.join(' / ').toUpperCase()}</a>`:''}
  ${d.ssl_days!=null&&d.ssl_days<=7?`<a class="alert" href="settings#access">TLS · ${d.ssl_days<0?t('Check certificate','بررسی گواهی'):d.ssl_days+t(' days left',' روز مانده')}</a>`:''}
- <div class="wall">${chart()}${hardware()}</div>${cpuStrip()}${processes()}`
+ ${pressureStrip()}${livePanels()}`
 }
 function serverDetails(){
  return `${card(t('Server information','اطلاعات سرور'),line('IP',esc(d.ip))+line('OS',esc(d.os))+line('TLS',d.ssl_days==null?'—':d.ssl_days+t(' days',' روز'))+line(t('Free disk','فضای آزاد'),size(d.disk_free))) }`
@@ -995,6 +1103,18 @@ function confirmAction(action){
  dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
 }
 async function action(a){
+ if(a==='layout')return panelPicker()
+ if(a==='save-panels'){
+  omitted.clear()
+  for(const input of sheet.querySelectorAll('[data-panel]'))if(!input.checked)omitted.add(input.dataset.panel)
+  try{localStorage.setItem('sc-hidden-panels',JSON.stringify([...omitted]))}catch{toast(t('Layout saved for this session only','چیدمان فقط در این نشست ذخیره شد'))}
+  sheet.close()
+  return render(true)
+ }
+ if(['inspect-steal','inspect-memory','inspect-io','inspect-cpu_wait'].includes(a)){
+  fieldKey=a.slice(8);devKey='';pane='analysis';report=null
+  return render(true)
+ }
  if(['drill-cpu','drill-ram','drill-disk'].includes(a)){fieldKey=a.slice(6);devKey='';pane='analysis';report=null;return render(true)}
  if(a==='wide'){
   wide=!wide;document.documentElement.classList.toggle('focus',wide)
