@@ -9,7 +9,6 @@ import ipaddress
 import json
 import os
 import re
-import secrets
 import sqlite3
 import struct
 import threading
@@ -85,7 +84,6 @@ class Features:
         self.prefs = monitor.preferences(self.db.get('prefs',{}))
         self.version = (base/'VERSION').read_text().strip() if (base/'VERSION').exists() else 'dev'
         self.admin = admin
-        self.enroll = {}
         self.clients = {}
         self.todo = collections.deque(maxlen=50)
         self.inspection = {}
@@ -206,46 +204,25 @@ class Features:
         if self.prefs[kind]:
             self.todo.append((kind,msg))
 
-    def check(self,code):
+    def check(self,code,retire=False):
         factor = self.db.get('factor')
         if not factor:
             return True
         if consume(factor,code):
-            self.db.put('factor',factor)
+            self.db.put('factor',None if retire else factor)
             return True
         return False
 
     def security(self,sid,sessions):
         self.clients = {k:v for k,v in self.clients.items() if k in sessions}
-        return dict(enabled=bool(self.db.get('factor')),**self.db.event_page(True),
+        return dict(**self.db.event_page(True),
                     clients=[dict(v,current=k==sid) for k,v in self.clients.items()])
 
-    def factor(self,sid,sessions,op,code):
-        if op=='start':
-            if self.db.get('factor'):
-                raise ValueError('Already enabled')
-            secret = base64.b32encode(secrets.token_bytes(20)).decode()
-            self.enroll = {sid:(time.time()+300,secret)}
-            return dict(secret=secret)
-        if op=='enable':
-            until,secret = self.enroll.get(sid,(0,''))
-            factor = dict(secret=secret,codes=[])
-            if until<time.time() or not consume(factor,code):
-                raise ValueError('Invalid or expired code')
-            codes = [secrets.token_hex(8) for _ in range(8)]
-            factor['codes'] = list(map(code_hash,codes))
-            self.db.put('factor',factor)
-        elif op=='disable':
-            if not self.db.get('factor') or not self.check(code):
-                raise ValueError('Invalid code')
-            self.db.put('factor',None)
-        elif op!='revoke':
-            raise ValueError('Unknown action')
-        self.enroll.clear()
+    def revoke(self,sid,sessions):
         for other in list(sessions):
             if other!=sid:
                 del sessions[other]
-        return dict(ok=True,codes=codes if op=='enable' else [])
+        return dict(ok=True)
 
     def storage(self):
         try:
@@ -350,7 +327,7 @@ class Features:
                 raise ValueError('Invalid event page')
             return self.db.event_page(scope=='security',int(page),int(snapshot) if snapshot else None)
         if path=='storage':
-            return dict(self.inspection,running=self.storage_lock.locked())
+            return dict(self.inspection,running=self.storage_lock.locked(),database=self.db.footprint())
         if path=='updates':
             return self.releases()
         raise ValueError('Unknown section')
@@ -403,13 +380,13 @@ class Features:
             if key not in ('login','logout') and key in last and now-last[key]<60:
                 return False
             last[key] = now
-            self.db.event(kind,message)
+            self.db.event(kind,message,key)
             if ready:
                 try:
                     text = message if key=='report' else 'ServerCore · '+d['hostname']+'\n'+message
                     send(c,text,self.notification_button(key,tag))
                 except ValueError:
-                    self.db.event('error','Telegram delivery failed')
+                    self.db.event('error','Telegram delivery failed','telegram')
                     return False
             return True
         labels = {'login':'Signed in', 'logout':'Signed out', 'failed':'Failed sign-in'}

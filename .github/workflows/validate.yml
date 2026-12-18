@@ -8,7 +8,10 @@ on:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,3 +35,8 @@ jobs:
           node --test tests/*.cjs
       - name: Check responsive overview in Chrome
         run: node tests/browser/overview.cjs
+      - name: Check SSL and password screens
+        run: node tests/browser/settings.cjs
+      - name: Accelerated storage replay
+        if: matrix.os == 'ubuntu-24.04'
+        run: python3 tools/retention_check.py

@@ -58,6 +58,36 @@ def country(ip):
 
 
 class Store:
+    # Active SQLite pages, excluding free pages available for reuse and the WAL.
+    history_budget=256*1024**2
+    history_tables=('checkpoints','telemetry','samples','traffic','disk_latency')
+
+    @staticmethod
+    def occupied(db):
+        pages=db.execute('PRAGMA page_count').fetchone()[0]
+        unused=db.execute('PRAGMA freelist_count').fetchone()[0]
+        return (pages-unused)*db.execute('PRAGMA page_size').fetchone()[0]
+
+    def footprint(self):
+        with self.db() as db:
+            oldest=db.execute('SELECT min(t) FROM samples').fetchone()[0]
+            return dict(bytes=self.occupied(db),budget=self.history_budget,oldest=oldest)
+
+    def retain(self,db,t):
+        for table in (*self.history_tables,'events'):
+            db.execute(f'DELETE FROM {table} WHERE t<?',(t-30*DAY,))
+        if self.occupied(db)<=self.history_budget:
+            return
+        # Bounded batches. Do not lock out other writers during a large upgrade.
+        for _ in range(4):
+            first=db.execute('SELECT min(t) FROM samples').fetchone()[0]
+            if first is None or first>=t:
+                break
+            for table in self.history_tables:
+                db.execute(f'DELETE FROM {table} WHERE t<?',(min(t,first+3600),))
+            if self.occupied(db)<=self.history_budget*.95:
+                break
+
     def __init__(self, path):
         self.path = path
         with self.db() as db:
@@ -80,6 +110,10 @@ class Store:
             CREATE INDEX IF NOT EXISTS traffic_time ON traffic(t);
             CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY,v TEXT);
             CREATE TABLE IF NOT EXISTS events(t INTEGER,kind TEXT,info TEXT);
+            CREATE TABLE IF NOT EXISTS event_source(id INTEGER PRIMARY KEY,source TEXT);
+            CREATE TRIGGER IF NOT EXISTS forget_source AFTER DELETE ON events BEGIN
+              DELETE FROM event_source WHERE id=old.rowid;
+            END;
             CREATE TABLE IF NOT EXISTS read_events(id INTEGER PRIMARY KEY);
             CREATE TRIGGER IF NOT EXISTS forget_read AFTER DELETE ON events BEGIN
               DELETE FROM read_events WHERE id=old.rowid;
@@ -162,8 +196,7 @@ class Store:
                 ((name,t,*volume) for name,volume in totals.items()))
             db.execute('INSERT OR REPLACE INTO checkpoints VALUES(?,?)',(t,fresh[-1]['t']))
             if not last:
-                for table in ('checkpoints','telemetry','samples','events','traffic','disk_latency'):
-                    db.execute(f'DELETE FROM {table} WHERE t<?',(t-30*DAY,))
+                self.retain(db,t)
 
     def history(self, hours, now=None):
         if hours not in (1,6,24,168,720):
@@ -256,9 +289,11 @@ class Store:
         meta.update(fit=round(fit,3),reliable=reliable)
         return dict(growth=rate,days=free/rate if reliable and rate>0.001 else None,**meta)
 
-    def event(self, kind, info):
+    def event(self, kind, info, source=None):
         with self.db() as db:
-            db.execute('INSERT INTO events VALUES(?,?,?)',(int(time.time()),kind,info))
+            inserted=db.execute('INSERT INTO events VALUES(?,?,?)',(int(time.time()),kind,info))
+            if source:
+                db.execute('INSERT INTO event_source VALUES(?,?)',(inserted.lastrowid,source))
             db.execute('DELETE FROM events WHERE rowid <= (SELECT max(rowid) FROM events)-2000')
 
     def unread(self):
@@ -290,7 +325,7 @@ class Store:
             offset = max(0,page-1)*size
             unread=0 if security else db.execute('SELECT count(*) FROM events WHERE '+where+
                       ' AND rowid NOT IN (SELECT id FROM read_events)',(boundary,)).fetchone()[0]
-            rows = db.execute('SELECT t,kind,info,rowid AS id,rowid IN (SELECT id FROM read_events) AS seen FROM events WHERE '+where+
+            rows = db.execute('SELECT t,kind,info,(SELECT source FROM event_source WHERE id=events.rowid) AS source,rowid AS id,rowid IN (SELECT id FROM read_events) AS seen FROM events WHERE '+where+
                               ' ORDER BY t DESC,rowid DESC LIMIT ? OFFSET ?',
                               (boundary,size,offset))
             return dict(events=list(map(dict,rows)),total=count,page=page,pages=pages,

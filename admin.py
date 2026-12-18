@@ -264,7 +264,9 @@ def set_password(password, expected_salt=None, expected_hash=None):
 
 
 def set_password_cli():
-    password = getpass.getpass("New password (12-128 characters, upper/lower/digit and @#%_(&)!$; Enter = generate): ")
+    print("Change panel password. Your existing sessions will close.")
+    print("Use 12-128 English letters, digits and @#%_(&)!$. Include upper and lower case, a digit and a symbol.")
+    password = getpass.getpass("New password (Enter generates a 20-character password): ")
     generated = not password
     if generated:
         password = generate_password()
@@ -328,7 +330,9 @@ def change_path_cli():
 def ssl_manager_cli():
     print("\nServerCore SSL Manager")
     print("----------------------")
-    print("1) Renew current SSL certificate")
+    print("Use the current address to check renewal. For a new host, point DNS here first.")
+    print("Keep TCP 80 reachable. Enter only the hostname or public IPv4, without https:// or a port.")
+    print("1) Check current SSL and renew if due")
     print("2) Change panel domain / SSL certificate")
     print("0) Back")
     choice = input("Select an option [0-2]: ").strip()
@@ -342,7 +346,7 @@ def ssl_manager_cli():
         expiry = issue(data, old)
         reload_apache()
         check(old)
-        print("SSL renewal completed.")
+        print("Current certificate verified. Certbot renews it when due.")
         print("Certificate expires:", expiry)
         print("Panel URL:", url(old))
         return
@@ -360,6 +364,10 @@ def ssl_manager_cli():
         print("Current SSL certificate checked / renewed.")
         print("Certificate expires:", expiry)
         print("Panel URL:", url(old))
+        return
+    print("New panel URL:", url(new))
+    if input("Get SSL and switch now? [y/N] ").strip().lower() not in ("y","yes"):
+        print("No changes made.")
         return
     expiry = issue(data, new)
     result = apply_immediate_access(data, old, new)
@@ -417,7 +425,7 @@ def migrate_legacy_state(quiet=False):
 def is_public_ipv4(value):
     try:
         address = ipaddress.ip_address(value)
-        return isinstance(address, ipaddress.IPv4Address) and address.is_global
+        return isinstance(address, ipaddress.IPv4Address) and address.is_global and not address.is_multicast
     except ValueError:
         return False
 
@@ -890,6 +898,9 @@ def handle(request):
         domain = supplied.get("domain", config["domain"])
         target = valid({**config, "domain": domain})
         expiry = issue(data, target)
+        if domain==config['domain']:
+            reload_apache()
+            check(config)
         return {"ok": True, "domain": target["domain"], "ssl_ready": True, "expiry": expiry}
 
     if op == "renew":

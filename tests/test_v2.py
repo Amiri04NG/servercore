@@ -252,20 +252,46 @@ class Integration(unittest.TestCase):
 
     def test_protected_panel(self):
         self.call('/api/v2/history',status=401)
-        self.assertIn(b'otp',self.call('/'))
+        self.assertNotIn(b'id="legacyCode"',self.call('/'))
         session=self.call('/api/login',dict(password='test'))
         other=self.call('/api/login',dict(password='test'))
         self.assertIn(b'chart',self.call('/',cookie=session))
         self.assertIn(b'changePassword',self.call('/settings',cookie=session))
         for route in ['status','v2/history?hours=720','v2/storage','v2/security','v2/preferences','v2/updates']:
             self.call('/api/'+route,cookie=session)
-        action=dict(password='test',action='start')
-        secret=self.call('/api/v2/factor',action,session)['secret']
-        action.update(action='enable',code=features.totp(secret,int(time.time()/30)))
-        codes=self.call('/api/v2/factor',action,session)['codes']
+        self.call('/api/v2/factor',dict(password='test',action='start'),session,status=400)
+        self.call('/api/v2/revoke',dict(password='test'),session)
         self.call('/api/v2/security',cookie=other,status=401)
-        self.call('/api/login',dict(password='test'),status=401)
-        self.call('/api/login',dict(password='test',code=codes[0]))
-        self.call('/api/login',dict(password='test',code=codes[0]),status=401)
-        self.call('/api/v2/factor',dict(password='test',action='disable',code=codes[1]),session)
+        self.panel.v2.db.put('factor',dict(secret=base64.b32encode(os.urandom(20)).decode(),
+                                             codes=[features.code_hash('one'),features.code_hash('two')]))
+        self.assertIn(b'id="legacyCode"',self.call('/'))
+        self.call('/api/login',dict(password='test',retire=True),status=401)
+        self.call('/api/login',dict(password='test',code='one'))
+        self.call('/api/login',dict(password='test',code='one',retire=True),status=401)
+        self.call('/api/login',dict(password='test',code='two',retire=True))
+        self.assertNotIn(b'id="legacyCode"',self.call('/'))
         self.call('/api/login',dict(password='test'))
+
+    def test_allowed_addresses(self):
+        for host in ('panel.example.org','8.8.8.8'):
+            self.assertTrue(self.panel.valid_access_host(host))
+        for host in ('127.0.0.1','10.1.1.1','224.1.1.1','wrong:443','https://panel.example.org','bad/path'):
+            self.assertFalse(self.panel.valid_access_host(host))
+
+    def test_password_change_invalidates_all_sessions(self):
+        panel=self.panel
+        original=panel.SALT,panel.HASH,panel.PBKDF2_ITERATIONS
+        first=self.call('/api/login',dict(password='test'))
+        second=self.call('/api/login',dict(password='test'))
+        salt=os.urandom(16)
+        pw='Test'+os.urandom(10).hex()+'!1'
+        result=dict(salt=salt.hex(),hash=hashlib.pbkdf2_hmac('sha256',pw.encode(),salt,1000).hex(),iterations=1000)
+        try:
+            with patch.object(panel,'admin_call',return_value=result):
+                self.call('/api/change-password',dict(current='test',password=pw),first)
+                for cookie in [first,second]:
+                    self.call('/api/v2/security',cookie=cookie,status=401)
+                self.call('/api/login',dict(password=pw))
+        finally:
+            panel.SALT,panel.HASH,panel.PBKDF2_ITERATIONS=original
+            panel.sessions.clear()

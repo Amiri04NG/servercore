@@ -1,6 +1,6 @@
 # ServerCore
 
-**Linux monitoring for desktop and mobile** · `2.2.6` · [فارسی](README.fa.md)
+**Linux monitoring for desktop and mobile** · `2.2.7` · [فارسی](README.fa.md)
 
 Watch CPU, memory and disk usage every two seconds, inspect busy processes and review up to 30 days of history. ServerCore runs on Ubuntu and Debian with Python, SQLite, systemd and Apache.
 Open **Explore** for device history, P95, previous averages and CSV. **Hardware** shows pressure, mounts and supported sensors. See [monitoring notes](V2.md#monitoring-in-221) for retention, alert rules and optional SMART checks.
@@ -20,7 +20,9 @@ Open **Explore** for device history, P95, previous averages and CSV. **Hardware*
 | **Resource History** | Tap or hover for a timestamp. Select a legend item to hide its line and shaded area. |
 | **Top Processes** | Sort the top ten processes by CPU or resident memory. 100% CPU represents the whole server. |
 | **Storage** | Run a read-only scan, inspect large files and folders, and estimate time to full after a day of sustained growth. Restricted paths may be missing. |
-| **Security** | Enable authenticator codes, save single-use recovery codes, review login events and sign out other sessions. |
+| **Security** | Change your password, check SSL, review login history and sign out other sessions. |
+
+New installations use a password only. If your previous installation requires a code, enter it and select the permanent removal option at sign-in to switch. Keep your password in a password manager. History is kept for up to 30 days with a 256 MiB active SQLite page target.
 
 Use the sidebar on desktop or **More** on mobile for GitHub and Telegram. Switch between light and dark themes or English and Persian at any time.
 
@@ -154,7 +156,7 @@ If ServerCore is useful to you, you can support its continued development:
 
 <div align="center">
 
-**ServerCore · v2.2.6**
+**ServerCore · v2.2.7**
 
 Built to make Linux server monitoring and management simpler.
 

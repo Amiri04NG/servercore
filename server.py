@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import ipaddress
 import os, time, json, socket, threading, re, urllib.request, urllib.error, collections, math, secrets, hashlib, hmac
 import ssl
 from html import escape
@@ -104,6 +105,10 @@ class Handler(BaseHTTPRequestHandler):
         try: version=(BASE/'VERSION').read_text(encoding='utf-8').strip()
         except OSError: version='dev'
         page=page.replace('__SERVERCORE_VERSION__',escape(version))
+        if filename=='login.html':
+            # Existing accounts keep their protection until they verify and opt out.
+            if not v2.db.get('factor'):
+                page=re.sub(r'<!--legacy-->.*?<!--/legacy-->','',page,flags=re.S)
         return self.reply(200,page.encode('utf-8'),'text/html; charset=utf-8')
 
     def do_GET(self):
@@ -166,7 +171,19 @@ LOGIN_MAX_INFLIGHT=2
 LOGIN_BLOCK_SECONDS=300
 
 
-def verify_password(password,second=None):
+def valid_access_host(domain):
+    if not isinstance(domain,str):
+        return False
+    if re.fullmatch(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}',domain):
+        return True
+    try:
+        addr=ipaddress.IPv4Address(domain)
+        return addr.is_global and not addr.is_multicast
+    except ValueError:
+        return False
+
+
+def verify_password(password,second=None,retire=False):
     """Verify PBKDF2 outside auth_lock while reserving a bounded attempt slot."""
     global failures, blocked_until, login_inflight
     with auth_lock:
@@ -192,7 +209,7 @@ def verify_password(password,second=None):
         login_inflight-=1
         if salt_snapshot!=SALT or hash_snapshot!=HASH:
             return 'changed',salt_snapshot,hash_snapshot
-        if not hmac.compare_digest(candidate,hash_snapshot) or (second is not None and not v2.check(second)):
+        if not hmac.compare_digest(candidate,hash_snapshot) or (second is not None and not v2.check(second,retire)):
             failures+=1
             if failures>=LOGIN_MAX_FAILURES:
                 blocked_until=time.monotonic()+LOGIN_BLOCK_SECONDS
@@ -229,6 +246,7 @@ def ttl():
     return v2.prefs['ttl']*60
 
 class AuthHandler(Handler):
+    timeout=15
     def end_headers(self):
         if getattr(self,'session_cookie',None): self.send_header('Set-Cookie',self.session_cookie)
         super().end_headers()
@@ -315,11 +333,11 @@ class AuthHandler(Handler):
                 if not isinstance(p,str) or len(p)>128: raise ValueError()
             except (ValueError,TypeError,AttributeError): return self.reply(400,{'error':'Invalid request'})
             client=v2.client(self)
-            result,salt_snapshot,hash_snapshot=verify_password(p,d.get('code') or '')
+            result,salt_snapshot,hash_snapshot=verify_password(p,d.get('code') or '',d.get('retire') is True)
             if result=='invalid': v2.audit('failed',client)
             if result=='blocked': return self.reply(429,{'error':'Too many attempts. Try again in 5 minutes.'})
             if result=='busy': return self.reply(503,{'error':'Login check is busy. Please retry in a moment.'})
-            if result!='ok': return self.reply(401,{'error':'Incorrect password or verification code'})
+            if result!='ok': return self.reply(401,{'error':'Sign-in failed. Check your credentials.'})
             with auth_lock:
                 # Reject a login computed against a password that changed meanwhile.
                 if salt_snapshot!=SALT or hash_snapshot!=HASH:
@@ -343,7 +361,7 @@ class AuthHandler(Handler):
                 data=json.loads(self.rfile.read(n))
                 if not isinstance(data,dict): raise ValueError('Invalid request')
                 section=self.path.split('/')[-1]
-                if section in ('factor','install'):
+                if section in ('revoke','install'):
                     password=data.get('password')
                     if not isinstance(password,str) or len(password)>128: raise ValueError('Password required')
                     result,salt,digest=verify_password(password)
@@ -351,8 +369,8 @@ class AuthHandler(Handler):
                     with auth_lock:
                         if sid not in sessions or salt!=SALT or digest!=HASH:
                             return self.reply(401,{'error':'Login required'})
-                        if section=='factor':
-                            return self.reply(200,v2.factor(sid,sessions,data.get('action'),data.get('code')))
+                        if section=='revoke':
+                            return self.reply(200,v2.revoke(sid,sessions))
                     latest=v2.releases()['release']
                     if not latest.get('available') or latest['tag']!=data.get('tag'):
                         raise ValueError('Check for updates first')
@@ -391,8 +409,7 @@ class AuthHandler(Handler):
                 domain=cfg.get('domain')
                 port=cfg.get('port')
                 path=cfg.get('path')
-                if (not isinstance(domain,str)
-                    or not re.fullmatch(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}',domain)
+                if (not valid_access_host(domain)
                     or type(port)!=int or not 20000<=port<=59999
                     or not isinstance(path,str) or not re.fullmatch(r'[A-Za-z0-9]{10}',path)):
                     return self.reply(400,{'error':'Invalid access settings'})
@@ -442,6 +459,8 @@ class AuthHandler(Handler):
             ):
                 return self.reply(400,{'error':'Use 12-128 characters including uppercase, lowercase, number and symbol.'})
 
+            if old==new:
+                return self.reply(400,{'error':'Choose a different password'})
             result,salt_snapshot,hash_snapshot=verify_password(old)
             if result=='blocked': return self.reply(429,{'error':'Try again in 5 minutes.'})
             if result=='busy': return self.reply(503,{'error':'Password check is busy. Please retry in a moment.'})

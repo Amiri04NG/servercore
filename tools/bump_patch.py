@@ -27,7 +27,7 @@ def bump(root, notes):
     for name in ('README.md','README.fa.md','V2.md'):
         file = root/name
         if file.exists():
-            file.write_text(file.read_text().replace(old,new))
+            file.write_text(file.read_text().replace(old,new,1 if name=="V2.md" else -1))
     version.write_text(new+'\n')
     return new
 

@@ -1,5 +1,9 @@
 # ServerCore
 
+## 2.2.7
+
+Simpler SSL and password settings, password-only sign-in for new accounts, verified retirement for existing code users, a 256 MiB SQLite history target and reduced settings traffic.
+
 ## 2.2.6
 
 Operation-weighted disk latency, interval coverage, explicit live-only devices and persistent read state for notifications.

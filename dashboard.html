@@ -1026,7 +1026,7 @@ function storage(s){
  const trend=days==null?(growth==null?t('Needs at least 24 hours of data','نیازمند حداقل ۲۴ ساعت داده'):growth>0.001?t('Unstable or incomplete trend','روند ناپایدار یا ناقص'):t('No sustained growth','رشد محسوسی ثبت نشده')):'~ '+Math.ceil(days)+t(' days',' روز')
  const list=(items,title)=>card(title,table([t('Path','مسیر'),t('Size','حجم')],items.map(([n,path])=>[`<bdi dir="ltr">${esc(path)}</bdi>`,size(n)])))
  const tips={Logs:t('Review log rotation and retention.','تنظیمات چرخش و مدت نگه‌داری لاگ‌ها را بررسی کن.'),Web:t('Review old website archives.','آرشیوهای قدیمی سایت را بررسی کن.'),Backups:t('Review backup retention and offsite copies.','مدت نگهداری و نسخه‌های خارج از سرور را بررسی کن.'),MySQL:t('Review database growth and binary log retention. Never manually remove database files.','رشد دیتابیس و زمان نگهداری باینری‌لاگ را بررسی کن. فایل‌های دیتابیس را دستی پاک نکن.')}
- return card(t('Root filesystem','پارتیشن اصلی'),`<h2 dir="ltr">${fmt(d.disk)}% · ${size(d.disk_used)} / ${size(d.disk_total)}</h2>
+ return (s.database?card(t('History storage','فضای تاریخچه'),line(t('SQLite in use / target','فضای مصرفی / هدف'),fmt(s.database.bytes/1048576,1)+' / '+fmt(s.database.budget/1048576,0)+' MiB')+line(t('Oldest sample','قدیمی‌ترین نمونه'),s.database.oldest?stamp(s.database.oldest):'—')+'<small>'+t('Up to 30 days. Oldest history is trimmed under space pressure. Excludes free pages and WAL.','حداکثر ۳۰ روز. با عبور از هدف، قدیمی‌ترین نمونه‌ها حذف می‌شوند. فضای آزاد داخلی و WAL محاسبه نمی‌شوند.')+'</small>'):'')+card(t('Root filesystem','پارتیشن اصلی'),`<h2 dir="ltr">${fmt(d.disk)}% · ${size(d.disk_used)} / ${size(d.disk_total)}</h2>
  <progress max="100" value="${d.disk}"></progress>${line(t('Available','قابل‌استفاده'),size(d.disk_free))}
  ${line(t('Growth · GiB/day','رشد روزانه به گیگابایت'),fmt(growth,3))}${line(t('Estimated time to full','زمان تقریبی تا پر شدن'),trend)}
  ${line(t('Hours recorded','ساعت‌های ثبت‌شده'),d.trend.hours??'—')}${line(t('Linear fit · R²','برازش خطی · R²'),fmt(d.trend.fit,3))}
@@ -1053,6 +1053,16 @@ function eventList(data,scope){
   logout:t('Sign-out','خروج'),failed:t('Failed sign-in','ورود ناموفق')
  }
  const title=scope==='security'?t('Sign-in history','تاریخچه ورود و خروج'):t('Notification history','تاریخچه اعلان‌ها')
+ const actions=new Map([
+  ['cpu',['#history?metric=cpu',t('CPU history','تاریخچهٔ پردازنده')]],
+  ['ram',['#history?metric=ram',t('RAM history','تاریخچهٔ رم')]],
+  ['disk',['#storage',t('Storage','فضای ذخیره‌سازی')]],
+  ['ssl',['settings#access',t('Manage SSL','مدیریت SSL')]],
+  ['version',['#updates',t('Updates','به‌روزرسانی')]],
+  ['report',['#history?hours=24',t('24h history','تاریخچهٔ ۲۴ ساعت')]],
+  ['anomaly',['#home',t('Inspect resources','بررسی منابع')]],
+  ...['login','logout','failed'].map(k=>[k,['#security',t('Review sessions','بررسی نشست‌ها')]])
+ ])
  const go=(n,label)=>button('events-'+n,label,'btn')
  const switchView=total>10?go(current?0:1,current?t('Show less','نمایش کمتر'):t('Show all','نمایش همه')):''
  const count=total?t(num(offset+1)+'–'+num(offset+rows.length)+' of '+num(total),num(offset+1)+' تا '+num(offset+rows.length)+' از '+num(total)):''
@@ -1066,7 +1076,9 @@ function eventList(data,scope){
    previous=group
   }
   const tone=({alert:'gold',error:'bad',failed:'bad',login:'green',recovered:'green'})[r.kind]||'blue'
-  body+=`<div class="log-row" ${scope==='alerts'&&r.seen===0?'data-new="true"':''}><time dir="ltr" datetime="${date.toISOString()}">${time.format(date)}</time><span style="color:var(--${tone})">${esc(types[r.kind]||r.kind)}</span><bdi dir="auto">${esc(r.info)}</bdi></div>`
+  const target=actions.get(r.source)
+  const link=target?`<br><a class="green" href="${target[0]}">${target[1]} ↗</a>`:''
+  body+=`<div class="log-row" ${scope==='alerts'&&r.seen===0?'data-new="true"':''}><time dir="ltr" datetime="${date.toISOString()}">${time.format(date)}</time><span style="color:var(--${tone})">${esc(types[r.kind]||r.kind)}</span><bdi dir="auto">${esc(r.info)}${link}</bdi></div>`
  }
  let controls=''
  if(current&&pages>1){
@@ -1112,8 +1124,7 @@ function alerts(data,c){
  eventCard(data,'alerts')
 }
 function security(s){
- return card(t('Account protection','امنیت حساب'),`<div class="split"><span>${t('Two-step verification','ورود دومرحله‌ای')} · ${s.enabled?t('On','فعال'):t('Off','غیرفعال')}</span>${button(s.enabled?'disable':'start',s.enabled?t('Disable','غیرفعال‌سازی'):t('Set up','فعال‌سازی'))}</div>
- <div class="wrap"><a class="btn" href="settings#password">${t('Change password','تغییر رمز')}</a><a class="btn" href="settings#access">${t('Domain, port & SSL','دامنه، پورت و SSL')}</a></div>
+ return card(t('Account protection','امنیت حساب'),`<div class="wrap"><a class="btn" href="settings#password">${t('Change password','تغییر رمز')}</a><a class="btn" href="settings#access">${t('Domain, port & SSL','دامنه، پورت و SSL')}</a></div>
  <label class="split">${t('Session lifetime · minutes','عمر نشست · دقیقه')}<select id="pref-ttl">${[15,30,60,120,240].map(n=>`<option ${limits.ttl===n?'selected':''}>${n}</option>`).join('')}</select></label>
  ${field('pref-country',t('Server country override · e.g. DE, blank for automatic','کد کشور سرور مثل DE · خالی برای تشخیص خودکار'),'text',limits.country,'maxlength="2"')}
  ${button('save',t('Save preferences','ذخیره تنظیمات'),'primary')}`)+
@@ -1240,8 +1251,8 @@ function dialog(content){
  if(!sheet.open)sheet.showModal()
 }
 function confirmAction(action){
- const intro={start:t('Set up Google Authenticator','فعال‌سازی Google Authenticator'),disable:t('Disable 2FA','غیرفعال‌سازی ورود دومرحله‌ای'),revoke:t('Sign out other sessions','خروج از سایر نشست‌ها'),install:t('Install signed release and restart panel','نصب نسخه امضاشده و راه‌اندازی دوباره پنل')}
- dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${action==='disable'?field('code',t('Verification or recovery code','کد تأیید یا بازیابی')):''}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
+ const intro={revoke:t('Sign out other sessions','خروج از سایر نشست‌ها'),install:t('Install signed release and restart panel','نصب نسخه امضاشده و راه‌اندازی دوباره پنل')}
+ dialog(`<h2>${intro[action]}</h2>${field('pw',t('Current password','رمز فعلی'),'password','','autocomplete="current-password"')}${button('confirm-'+action,t('Confirm','تأیید'),'primary')}<small id="issue"></small>`)
 }
 async function action(a){
  if(a==='read-alerts'){
@@ -1351,21 +1362,14 @@ async function action(a){
  }
  if(a==='refresh')return checkVersion(true)
  if(a==='scan')await v2(a,{})
- if(['start','revoke','disable','install'].includes(a))return confirmAction(a)
+ if(['revoke','install'].includes(a))return confirmAction(a)
  if(a.startsWith('confirm-')){
-  const op=a.slice(8),password=$('#pw').value,code=$('#code')?.value.trim()
+  const op=a.slice(8),password=$('#pw').value
   if(op==='install'){
    await v2('install',{password,tag:config.release.tag});sheet.close();toast(t('Update started. Sign in again after restart.','به‌روزرسانی آغاز شد. پس از راه‌اندازی دوباره وارد شو.'))
   }else{
-   const r=await v2('factor',{action:op,password,code})
-   if(r.secret){
-    $('#pw').value=''
-    $('#pw').closest('label').insertAdjacentHTML('beforebegin',`<p>${t('Enter this setup key in your authenticator as time-based. Then re-enter your password and the six-digit code within 5 minutes.','این کلید را در برنامه احراز هویت با حالت زمان‌محور وارد کن. سپس تا ۵ دقیقه رمز و کد شش‌رقمی را وارد کن.')}</p><code>${esc(r.secret)}</code>${field('code',t('Verification code','کد تأیید'))}`)
-    $('[data-do="confirm-start"]').dataset.do='confirm-enable'
-    return
-   }
-   if(r.codes?.length)dialog(`<h2>${t('Save these single-use recovery codes now','کدهای یک‌بارمصرف بازیابی را همین حالا ذخیره کن')}</h2><pre>${r.codes.join('\n')}</pre>`)
-   else sheet.close()
+   await v2('revoke',{password})
+   sheet.close()
   }
  }
  await render()
